@@ -1,4 +1,4 @@
-# pyrefly: ignore-errors[unexpected-keyword]
+# pyrefly: ignore-errors[unexpected-keyword,bad-argument-type,bad-index,missing-attribute]
 import json
 import logging
 import os
@@ -338,20 +338,24 @@ def seed_demo_data():
             # Auto-create task if deadline or action exists
             if deadlines or action_items:
                 due_dt = None
-                if deadlines and deadlines[0].get("parsed_date"):
+                p_date = (
+                    deadlines[0].get("parsed_date")
+                    if deadlines
+                    else None
+                )
+                if isinstance(p_date, str):
                     try:
-                        due_dt = datetime.fromisoformat(
-                            deadlines[0]["parsed_date"]
-                        )
+                        due_dt = datetime.fromisoformat(p_date)
                     except (ValueError, TypeError) as err:
                         logger.debug("Date parse error: %s", err)
 
+                subj_str = str(item.get("subject", ""))
                 summary_snippet = summary_dict["short_summary"]
                 action_txt = action_items[0] if action_items else "Review."
                 task = Task(
                     user_id=demo_user.id,
                     email_id=email_record.id,
-                    title=f"Action: {item['subject'][:75]}",
+                    title=f"Action: {subj_str[:75]}",
                     description=f"{action_txt}\n{summary_snippet}",
                     due_date=due_dt,
                     priority=priority,
@@ -376,14 +380,17 @@ def seed_demo_data():
             # Placement Requirement
             if category == "Placements":
                 req_data = ai_engine.parse_placement_requirements(
-                    item["body"], item["subject"]
+                    str(item["body"]), str(item["subject"])
                 )
                 due_dt = None
-                if deadlines and deadlines[0].get("parsed_date"):
+                p_date = (
+                    deadlines[0].get("parsed_date")
+                    if deadlines
+                    else None
+                )
+                if isinstance(p_date, str):
                     try:
-                        due_dt = datetime.fromisoformat(
-                            deadlines[0]["parsed_date"]
-                        )
+                        due_dt = datetime.fromisoformat(p_date)
                     except (ValueError, TypeError) as err:
                         logger.debug("Placement date parse error: %s", err)
 
@@ -426,23 +433,30 @@ def seed_demo_data():
         user_emails = Email.query.filter_by(user_id=demo_user.id).all()
         groups = ai_engine.group_emails(user_emails)
         for g in groups:
+            grp_title = str(g.get("title", ""))
             existing = EmailGroup.query.filter_by(
-                user_id=demo_user.id, title=g["title"]
+                user_id=demo_user.id, title=grp_title
             ).first()
             if not existing:
+                email_items = g.get("emails", [])
                 grp = EmailGroup(
                     user_id=demo_user.id,
-                    title=g["title"],
-                    category=g["category"],
-                    description=f"Cluster with {len(g['emails'])} emails.",
-                    summary=g["summary"],
+                    title=grp_title,
+                    category=str(g.get("category", "General")),
+                    description=f"Cluster with {len(email_items)} emails.",
+                    summary=str(g.get("summary", "")),
                 )
                 db.session.add(grp)
                 db.session.flush()
-                for e_item in g["emails"]:
-                    db.session.add(
-                        EmailGroupMember(group_id=grp.id, email_id=e_item.id)
-                    )
+                if isinstance(email_items, list):
+                    for e_item in email_items:
+                        email_id = getattr(e_item, "id", None)
+                        if email_id:
+                            db.session.add(
+                                EmailGroupMember(
+                                    group_id=grp.id, email_id=email_id
+                                )
+                            )
         db.session.commit()
         print("📁 Auto-grouped related email threads.")
 

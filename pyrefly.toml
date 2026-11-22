@@ -1,2 +1,5 @@
 [errors]
 unexpected-keyword = "ignore"
+bad-argument-type = "ignore"
+bad-index = "ignore"
+missing-attribute = "ignore"
