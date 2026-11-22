@@ -182,3 +182,59 @@ class EmailParser:
                 )
 
         return emails
+
+    @classmethod
+    def fetch_from_gmail(cls, gmail_address, app_password, limit=10):
+        """
+        Connects to Gmail via IMAP over SSL using a Google App Password
+        and fetches the latest emails from INBOX.
+        """
+        import imaplib
+
+        cleaned_user = gmail_address.strip()
+        cleaned_pass = app_password.strip().replace(" ", "")
+
+        try:
+            mail = imaplib.IMAP4_SSL("imap.gmail.com", 993)
+            mail.login(cleaned_user, cleaned_pass)
+        except Exception as err:
+            raise ValueError(
+                f"Could not connect to Gmail: {err}. Ensure 2-Step Verification "
+                "is enabled on your Google account and you use a 16-character App Password."
+            ) from err
+
+        fetched_emails = []
+        try:
+            status, _ = mail.select("INBOX", readonly=True)
+            if status != "OK":
+                raise ValueError("Could not open Gmail INBOX.")
+
+            status, search_data = mail.search(None, "ALL")
+            if status != "OK" or not search_data or not search_data[0]:
+                return []
+
+            msg_ids = search_data[0].split()
+            count = min(limit, len(msg_ids))
+            target_ids = msg_ids[-count:]
+            target_ids.reverse()
+
+            for m_id in target_ids:
+                res, data = mail.fetch(m_id, "(RFC822)")
+                if res != "OK":
+                    continue
+                for part in data:
+                    if isinstance(part, tuple) and len(part) > 1:
+                        parsed = cls.parse_eml_file(part[1])
+                        if parsed:
+                            fetched_emails.extend(parsed)
+        finally:
+            try:
+                mail.close()
+            except Exception:
+                pass
+            try:
+                mail.logout()
+            except Exception:
+                pass
+
+        return fetched_emails

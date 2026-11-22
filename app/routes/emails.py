@@ -135,6 +135,41 @@ def upload():
                         "warning",
                     )
 
+        elif upload_mode == "gmail":
+            gmail_address = request.form.get("gmail_address", "").strip()
+            app_password = request.form.get("app_password", "").strip()
+            try:
+                fetch_limit = min(int(request.form.get("fetch_limit", "10")), 25)
+            except ValueError:
+                fetch_limit = 10
+
+            if not gmail_address or not app_password:
+                flash(
+                    "Please provide your Gmail address and 16-character Google App Password.",
+                    "warning",
+                )
+                return render_template(
+                    "emails/upload.html", categories=EMAIL_CATEGORIES
+                )
+
+            try:
+                parsed_emails = EmailParser.fetch_from_gmail(
+                    gmail_address, app_password, limit=fetch_limit
+                )
+                if not parsed_emails:
+                    flash(
+                        "Connected to Gmail successfully, but no emails were found in your INBOX.",
+                        "info",
+                    )
+                    return render_template(
+                        "emails/upload.html", categories=EMAIL_CATEGORIES
+                    )
+            except Exception as err:
+                flash(str(err), "danger")
+                return render_template(
+                    "emails/upload.html", categories=EMAIL_CATEGORIES
+                )
+
         if not parsed_emails:
             flash("No valid emails were found to process.", "danger")
             return render_template("emails/upload.html", categories=EMAIL_CATEGORIES)

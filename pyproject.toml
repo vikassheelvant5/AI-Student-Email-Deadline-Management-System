@@ -9,6 +9,7 @@ ignore = [
     "RUF012",   # Mutable class attributes
     "BLE001",   # Do not catch blind exception
     "DTZ003",   # utcnow used
+    "S110",     # try-except-pass
 ]
 
 [tool.pyrefly.errors]

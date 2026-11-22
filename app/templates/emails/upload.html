@@ -34,6 +34,11 @@
                         <i class="bi bi-filetype-csv"></i> Bulk CSV Upload
                     </button>
                 </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link d-flex align-items-center gap-2" id="gmail-tab" data-bs-toggle="pill" data-bs-target="#gmail-pane" type="button" role="tab">
+                        <i class="bi bi-google text-danger"></i> Sync from Gmail
+                    </button>
+                </li>
             </ul>
 
             <!-- Tab contents -->
@@ -106,6 +111,59 @@
                         <div class="d-flex justify-content-end gap-2">
                             <button type="submit" class="btn btn-primary d-flex align-items-center gap-2">
                                 <i class="bi bi-magic"></i> Process CSV Records
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Mode 4: Gmail Live Sync -->
+                <div class="tab-pane fade" id="gmail-pane" role="tabpanel">
+                    <form method="POST" action="{{ url_for('emails.upload') }}">
+                        <input type="hidden" name="upload_mode" value="gmail">
+
+                        <div class="alert alert-light border shadow-sm small mb-4">
+                            <h6 class="fw-bold text-body d-flex align-items-center gap-2 mb-2">
+                                <i class="bi bi-shield-check text-success fs-5"></i> How to Connect Your Mobile Gmail:
+                            </h6>
+                            <ol class="mb-2 ps-3 text-secondary">
+                                <li class="mb-1">Open your Google Account: <a href="https://myaccount.google.com/security" target="_blank" class="text-primary fw-semibold">Google Security Settings <i class="bi bi-box-arrow-up-right"></i></a>.</li>
+                                <li class="mb-1">Ensure <strong>2-Step Verification</strong> is enabled.</li>
+                                <li class="mb-1">Navigate to <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-primary fw-semibold">Google App Passwords <i class="bi bi-box-arrow-up-right"></i></a>.</li>
+                                <li class="mb-1">Type <code>StudentAI</code> for app name and click <strong>Create</strong>.</li>
+                                <li>Copy the <strong>16-character password</strong> (e.g. <code>abcd efgh ijkl mnop</code>) and paste it below.</li>
+                            </ol>
+                            <small class="text-muted"><i class="bi bi-lock me-1"></i> Your password is used in-memory only for this single encrypted SSL handshake and is never stored in the database.</small>
+                        </div>
+
+                        <div class="row g-3 mb-3">
+                            <div class="col-md-7">
+                                <label class="form-label small fw-semibold text-secondary">Your Gmail Address <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-envelope-at"></i></span>
+                                    <input type="email" name="gmail_address" class="form-control" placeholder="yourname@gmail.com" required value="{{ current_user.email if current_user.email != 'student@college.edu' else '' }}">
+                                </div>
+                            </div>
+                            <div class="col-md-5">
+                                <label class="form-label small fw-semibold text-secondary">16-Character App Password <span class="text-danger">*</span></label>
+                                <div class="input-group">
+                                    <span class="input-group-text"><i class="bi bi-key-fill"></i></span>
+                                    <input type="password" name="app_password" class="form-control font-monospace" placeholder="xxxx xxxx xxxx xxxx" required autocomplete="off">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small fw-semibold text-secondary">Number of Recent Emails to Fetch</label>
+                            <select name="fetch_limit" class="form-select w-auto">
+                                <option value="5">Latest 5 Emails</option>
+                                <option value="10" selected>Latest 10 Emails</option>
+                                <option value="20">Latest 20 Emails</option>
+                            </select>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="submit" class="btn btn-danger d-flex align-items-center gap-2">
+                                <i class="bi bi-arrow-repeat"></i> Fetch & Process from Gmail
                             </button>
                         </div>
                     </form>
