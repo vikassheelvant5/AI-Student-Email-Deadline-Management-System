@@ -2,14 +2,15 @@ import json
 import logging
 import os
 import sys
-from datetime import UTC, datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # Add parent directory to path
 base_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
-sys.path.insert(0, base_dir)
+if base_dir not in sys.path:
+    sys.path.insert(0, base_dir)
 
-from app import create_app
-from app.models import (
+from app import create_app  # noqa: E402
+from app.models import (  # noqa: E402
     CalendarEvent,
     Email,
     EmailGroup,
@@ -23,7 +24,7 @@ from app.models import (
     UserSettings,
     db,
 )
-from app.services.ai_nlp_service import ai_engine
+from app.services.ai_nlp_service import ai_engine  # noqa: E402
 
 logger = logging.getLogger(__name__)
 
@@ -74,7 +75,7 @@ def seed_demo_data():
             print("👤 Existing demo user found. Appending demo emails.")
 
         # Synthetic Emails across all academic categories
-        now = datetime.now(UTC)
+        now = datetime.now(timezone.utc).replace(tzinfo=None)
         sample_emails = [
             # 1. Assignments
             {

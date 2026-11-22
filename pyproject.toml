@@ -1,0 +1,12 @@
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+ignore = [
+    "E402",     # Module level import not at top of file
+    "RUF100",   # Unused noqa directive
+    "UP017",    # Use datetime.UTC alias
+    "RUF012",   # Mutable class attributes
+    "BLE001",   # Do not catch blind exception
+    "DTZ003",   # utcnow used
+]
