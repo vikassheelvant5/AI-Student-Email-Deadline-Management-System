@@ -17,6 +17,39 @@ def load_user(user_id):
     return User.query.get(int(user_id))
 
 
+def _ensure_sqlite_schema():
+    """Safely and idempotently adds missing columns to existing SQLite databases on startup."""
+    try:
+        from sqlalchemy import inspect, text
+
+        engine = db.engine
+        if not engine.name.startswith("sqlite"):
+            return
+
+        inspector = inspect(engine)
+        table_names = inspector.get_table_names()
+        if "emails" in table_names:
+            cols = {c["name"] for c in inspector.get_columns("emails")}
+            with engine.connect() as conn:
+                if "gmail_message_id" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE emails ADD COLUMN gmail_message_id VARCHAR(100);")
+                    )
+                    conn.execute(
+                        text(
+                            "CREATE INDEX IF NOT EXISTS ix_emails_gmail_message_id ON emails (gmail_message_id);"
+                        )
+                    )
+                    conn.commit()
+                if "gmail_thread_id" not in cols:
+                    conn.execute(
+                        text("ALTER TABLE emails ADD COLUMN gmail_thread_id VARCHAR(100);")
+                    )
+                    conn.commit()
+    except Exception:
+        pass
+
+
 def create_app(config_name=None):
     if config_name is None:
         config_name = os.environ.get("FLASK_ENV", "development")
@@ -30,6 +63,10 @@ def create_app(config_name=None):
     # Initialize extensions
     db.init_app(app)
     login_manager.init_app(app)
+
+    # Ensure SQLite schema parity without deleting existing data
+    with app.app_context():
+        _ensure_sqlite_schema()
 
     # Context processors for global template variables
     @app.context_processor
