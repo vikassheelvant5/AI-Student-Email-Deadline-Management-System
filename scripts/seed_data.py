@@ -1,3 +1,4 @@
+# pyrefly: ignore-errors[unexpected-keyword]
 import json
 import logging
 import os

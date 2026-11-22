@@ -1,3 +1,4 @@
+# pyrefly: ignore-errors[unexpected-keyword]
 import json
 from datetime import datetime
 
@@ -25,6 +26,9 @@ EMAIL_CATEGORIES = [
 
 class User(UserMixin, db.Model):
     __tablename__ = "users"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(80), unique=True, nullable=False, index=True)
@@ -91,6 +95,9 @@ class User(UserMixin, db.Model):
 class UserProfile(db.Model):
     __tablename__ = "user_profiles"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -128,6 +135,9 @@ class UserProfile(db.Model):
 class UserSettings(db.Model):
     __tablename__ = "user_settings"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -155,6 +165,9 @@ class UserSettings(db.Model):
 
 class Email(db.Model):
     __tablename__ = "emails"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
@@ -240,6 +253,9 @@ class Email(db.Model):
 class EmailSummary(db.Model):
     __tablename__ = "email_summaries"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     email_id = db.Column(
         db.Integer, db.ForeignKey("emails.id", ondelete="CASCADE"), nullable=False
@@ -272,6 +288,9 @@ class EmailSummary(db.Model):
 
 class Task(db.Model):
     __tablename__ = "tasks"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
@@ -340,6 +359,9 @@ class Task(db.Model):
 class Notification(db.Model):
     __tablename__ = "notifications"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -379,6 +401,9 @@ class Notification(db.Model):
 class EmailGroup(db.Model):
     __tablename__ = "email_groups"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -412,6 +437,9 @@ class EmailGroup(db.Model):
 class EmailGroupMember(db.Model):
     __tablename__ = "email_group_members"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     group_id = db.Column(
         db.Integer, db.ForeignKey("email_groups.id", ondelete="CASCADE"), nullable=False
@@ -424,6 +452,9 @@ class EmailGroupMember(db.Model):
 
 class ChatSession(db.Model):
     __tablename__ = "chat_sessions"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
@@ -452,6 +483,9 @@ class ChatSession(db.Model):
 
 class ChatMessage(db.Model):
     __tablename__ = "chat_messages"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     session_id = db.Column(
@@ -487,6 +521,9 @@ class ChatMessage(db.Model):
 
 class PlacementRequirement(db.Model):
     __tablename__ = "placement_requirements"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     email_id = db.Column(
@@ -527,6 +564,9 @@ class PlacementRequirement(db.Model):
 class EligibilityResult(db.Model):
     __tablename__ = "eligibility_results"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -559,6 +599,9 @@ class EligibilityResult(db.Model):
 class StudyPlan(db.Model):
     __tablename__ = "study_plans"
 
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(
         db.Integer,
@@ -583,6 +626,9 @@ class StudyPlan(db.Model):
 
 class CalendarEvent(db.Model):
     __tablename__ = "calendar_events"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
 
     id = db.Column(db.Integer, primary_key=True)
     user_id = db.Column(

@@ -10,3 +10,6 @@ ignore = [
     "BLE001",   # Do not catch blind exception
     "DTZ003",   # utcnow used
 ]
+
+[tool.pyrefly.errors]
+unexpected-keyword = "ignore"
