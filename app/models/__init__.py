@@ -75,6 +75,12 @@ class User(UserMixin, db.Model):
         lazy="dynamic",
         cascade="all, delete-orphan",
     )
+    gmail_connection = db.relationship(
+        "GmailConnection",
+        backref="user",
+        uselist=False,
+        cascade="all, delete-orphan",
+    )
 
     def set_password(self, password):
         self.password_hash = generate_password_hash(password)
@@ -187,6 +193,10 @@ class Email(db.Model):
     processing_status = db.Column(
         db.String(50), default="completed"
     )  # 'pending', 'processing', 'completed', 'error'
+
+    # External Gmail integration
+    gmail_message_id = db.Column(db.String(100), nullable=True, index=True)
+    gmail_thread_id = db.Column(db.String(100), nullable=True)
 
     # AI Processed fields
     category = db.Column(db.String(80), default="Others", index=True)
@@ -685,4 +695,60 @@ class CalendarEvent(db.Model):
                 "taskId": self.task_id,
                 "emailId": self.email_id,
             },
+        }
+
+
+class GmailConnection(db.Model):
+    __tablename__ = "gmail_connections"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True,
+        nullable=False,
+        index=True,
+    )
+    email_address = db.Column(db.String(150), nullable=False)
+    access_token = db.Column(db.Text, nullable=False)
+    refresh_token = db.Column(db.Text, nullable=True)
+    token_uri = db.Column(
+        db.String(255), default="https://oauth2.googleapis.com/token"
+    )
+    client_id = db.Column(db.String(255), nullable=True)
+    client_secret = db.Column(db.String(255), nullable=True)
+    scopes = db.Column(db.Text, nullable=True)
+    expiry = db.Column(db.DateTime, nullable=True)
+    history_id = db.Column(db.String(100), nullable=True)
+    last_sync_at = db.Column(db.DateTime, nullable=True)
+    created_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+
+    def to_credentials(self):
+        """Builds a google.oauth2.credentials.Credentials object."""
+        from google.oauth2.credentials import Credentials
+
+        scopes_list = json.loads(self.scopes) if self.scopes else None
+        return Credentials(
+            token=self.access_token,
+            refresh_token=self.refresh_token,
+            token_uri=self.token_uri,
+            client_id=self.client_id,
+            client_secret=self.client_secret,
+            scopes=scopes_list,
+        )
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "email_address": self.email_address,
+            "last_sync_at": self.last_sync_at.strftime("%Y-%m-%d %H:%M")
+            if self.last_sync_at
+            else "Never",
+            "created_at": self.created_at.strftime("%Y-%m-%d"),
         }

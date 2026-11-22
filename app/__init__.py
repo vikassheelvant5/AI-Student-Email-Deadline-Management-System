@@ -42,11 +42,22 @@ def create_app(config_name=None):
                 user_id=current_user.id
             ).first()
             user_theme = user_settings.theme if user_settings else "light"
+            from app.models import GmailConnection
+            gmail_conn = GmailConnection.query.filter_by(
+                user_id=current_user.id
+            ).first()
             return {
                 "unread_notifications_count": unread_count,
                 "user_theme": user_theme,
+                "gmail_connected": bool(gmail_conn),
+                "gmail_email": gmail_conn.email_address if gmail_conn else None,
             }
-        return {"unread_notifications_count": 0, "user_theme": "light"}
+        return {
+            "unread_notifications_count": 0,
+            "user_theme": "light",
+            "gmail_connected": False,
+            "gmail_email": None,
+        }
 
     # Register Blueprints
     from app.routes.analytics import analytics_bp
@@ -56,6 +67,7 @@ def create_app(config_name=None):
     from app.routes.chat import chat_bp
     from app.routes.dashboard import dashboard_bp
     from app.routes.emails import emails_bp
+    from app.routes.gmail import gmail_bp
     from app.routes.groups import groups_bp
     from app.routes.placement import placement_bp
     from app.routes.planner import planner_bp
@@ -74,6 +86,7 @@ def create_app(config_name=None):
     app.register_blueprint(planner_bp, url_prefix="/planner")
     app.register_blueprint(analytics_bp, url_prefix="/analytics")
     app.register_blueprint(api_bp, url_prefix="/api")
+    app.register_blueprint(gmail_bp, url_prefix="/gmail")
 
     # Initialize background scheduler if not in testing
     if not app.config.get("TESTING"):

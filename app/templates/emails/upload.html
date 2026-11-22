@@ -118,55 +118,101 @@
 
                 <!-- Mode 4: Gmail Live Sync -->
                 <div class="tab-pane fade" id="gmail-pane" role="tabpanel">
-                    <form method="POST" action="{{ url_for('emails.upload') }}">
-                        <input type="hidden" name="upload_mode" value="gmail">
-
-                        <div class="alert alert-light border shadow-sm small mb-4">
-                            <h6 class="fw-bold text-body d-flex align-items-center gap-2 mb-2">
-                                <i class="bi bi-shield-check text-success fs-5"></i> How to Connect Your Mobile Gmail:
-                            </h6>
-                            <ol class="mb-2 ps-3 text-secondary">
-                                <li class="mb-1">Open your Google Account: <a href="https://myaccount.google.com/security" target="_blank" class="text-primary fw-semibold">Google Security Settings <i class="bi bi-box-arrow-up-right"></i></a>.</li>
-                                <li class="mb-1">Ensure <strong>2-Step Verification</strong> is enabled.</li>
-                                <li class="mb-1">Navigate to <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-primary fw-semibold">Google App Passwords <i class="bi bi-box-arrow-up-right"></i></a>.</li>
-                                <li class="mb-1">Type <code>StudentAI</code> for app name and click <strong>Create</strong>.</li>
-                                <li>Copy the <strong>16-character password</strong> (e.g. <code>abcd efgh ijkl mnop</code>) and paste it below.</li>
-                            </ol>
-                            <small class="text-muted"><i class="bi bi-lock me-1"></i> Your password is used in-memory only for this single encrypted SSL handshake and is never stored in the database.</small>
-                        </div>
-
-                        <div class="row g-3 mb-3">
-                            <div class="col-md-7">
-                                <label class="form-label small fw-semibold text-secondary">Your Gmail Address <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bi bi-envelope-at"></i></span>
-                                    <input type="email" name="gmail_address" class="form-control" placeholder="yourname@gmail.com" required value="{{ current_user.email if current_user.email != 'student@college.edu' else '' }}">
+                    <!-- Primary Option: Official Google OAuth 2.0 Integration -->
+                    <div class="card border border-2 border-primary-subtle shadow-sm mb-4">
+                        <div class="card-body p-4">
+                            <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+                                <div class="d-flex align-items-center gap-3">
+                                    <div class="rounded-circle d-flex align-items-center justify-content-center text-white flex-shrink-0" style="width: 48px; height: 48px; background: #ea4335;">
+                                        <i class="bi bi-google fs-4"></i>
+                                    </div>
+                                    <div>
+                                        <div class="d-flex align-items-center gap-2 mb-1">
+                                            <h6 class="fw-bold mb-0 text-body">Official Google OAuth 2.0 Integration</h6>
+                                            <span class="badge bg-success-subtle text-success rounded-pill px-2 py-0">Recommended</span>
+                                        </div>
+                                        <p class="text-secondary small mb-0">
+                                            Zero password entry. Uses official Google API with secure read-only permission.
+                                            {% if gmail_connected %}
+                                            <span class="text-success fw-semibold d-block mt-1"><i class="bi bi-check-circle-fill me-1"></i> Connected to {{ gmail_email }}</span>
+                                            {% endif %}
+                                        </p>
+                                    </div>
+                                </div>
+                                <div class="d-flex align-items-center gap-2 flex-wrap">
+                                    {% if gmail_connected %}
+                                    <a href="{{ url_for('gmail.inbox') }}" class="btn btn-primary d-flex align-items-center gap-2">
+                                        <i class="bi bi-inbox-fill"></i> Open Gmail Inbox
+                                    </a>
+                                    <form action="{{ url_for('gmail.quick_sync') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="limit" value="10">
+                                        <button type="submit" class="btn btn-outline-primary d-flex align-items-center gap-1">
+                                            <i class="bi bi-arrow-repeat"></i> Quick Sync (10)
+                                        </button>
+                                    </form>
+                                    <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm" onclick="return confirm('Disconnect Gmail?');">
+                                        Disconnect
+                                    </a>
+                                    {% else %}
+                                    <a href="{{ url_for('gmail.connect') }}" class="btn btn-danger d-flex align-items-center gap-2 fw-semibold px-3 py-2">
+                                        <i class="bi bi-google"></i> Connect Gmail Account
+                                    </a>
+                                    <a href="{{ url_for('gmail.setup_guide') }}" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+                                        <i class="bi bi-question-circle"></i> Setup Guide
+                                    </a>
+                                    {% endif %}
                                 </div>
                             </div>
-                            <div class="col-md-5">
-                                <label class="form-label small fw-semibold text-secondary">16-Character App Password <span class="text-danger">*</span></label>
-                                <div class="input-group">
-                                    <span class="input-group-text"><i class="bi bi-key-fill"></i></span>
-                                    <input type="password" name="app_password" class="form-control font-monospace" placeholder="xxxx xxxx xxxx xxxx" required autocomplete="off">
+                        </div>
+                    </div>
+
+                    <!-- Secondary Fallback Option: App Password IMAP -->
+                    <div class="card border">
+                        <div class="card-header bg-body-tertiary py-2 px-3">
+                            <span class="small fw-semibold text-secondary"><i class="bi bi-shield-lock me-1"></i> Alternative: Direct IMAP Fetch via App Password</span>
+                        </div>
+                        <div class="card-body p-3">
+                            <form method="POST" action="{{ url_for('emails.upload') }}">
+                                <input type="hidden" name="upload_mode" value="gmail">
+
+                                <div class="alert alert-light border small mb-3">
+                                    <h6 class="fw-bold text-body d-flex align-items-center gap-2 mb-1" style="font-size: 0.85rem;">
+                                        <i class="bi bi-info-circle text-info"></i> How to use Google App Passwords:
+                                    </h6>
+                                    <ol class="mb-1 ps-3 text-secondary small">
+                                        <li>Visit <a href="https://myaccount.google.com/apppasswords" target="_blank" class="text-primary fw-semibold">Google App Passwords <i class="bi bi-box-arrow-up-right"></i></a> (requires 2-Step Verification).</li>
+                                        <li>Create a password for app named <code>StudentAI</code>, copy the 16-character code, and paste below.</li>
+                                    </ol>
+                                    <small class="text-muted"><i class="bi bi-lock me-1"></i> Used in-memory for this single SSL connection; never stored in the database.</small>
                                 </div>
-                            </div>
-                        </div>
 
-                        <div class="mb-4">
-                            <label class="form-label small fw-semibold text-secondary">Number of Recent Emails to Fetch</label>
-                            <select name="fetch_limit" class="form-select w-auto">
-                                <option value="5">Latest 5 Emails</option>
-                                <option value="10" selected>Latest 10 Emails</option>
-                                <option value="20">Latest 20 Emails</option>
-                            </select>
-                        </div>
+                                <div class="row g-2 mb-3">
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-secondary">Gmail Address</label>
+                                        <input type="email" name="gmail_address" class="form-control form-control-sm" placeholder="yourname@gmail.com" value="{{ current_user.email if current_user.email != 'student@college.edu' else '' }}">
+                                    </div>
+                                    <div class="col-md-6">
+                                        <label class="form-label small fw-semibold text-secondary">16-Character App Password</label>
+                                        <input type="password" name="app_password" class="form-control form-control-sm font-monospace" placeholder="xxxx xxxx xxxx xxxx" autocomplete="off">
+                                    </div>
+                                </div>
 
-                        <div class="d-flex justify-content-end gap-2">
-                            <button type="submit" class="btn btn-danger d-flex align-items-center gap-2">
-                                <i class="bi bi-arrow-repeat"></i> Fetch & Process from Gmail
-                            </button>
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <div class="d-flex align-items-center gap-2">
+                                        <label class="small text-secondary mb-0">Fetch:</label>
+                                        <select name="fetch_limit" class="form-select form-select-sm w-auto">
+                                            <option value="5">5 Emails</option>
+                                            <option value="10" selected>10 Emails</option>
+                                            <option value="20">20 Emails</option>
+                                        </select>
+                                    </div>
+                                    <button type="submit" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1">
+                                        <i class="bi bi-arrow-repeat"></i> Fetch via IMAP
+                                    </button>
+                                </div>
+                            </form>
                         </div>
-                    </form>
+                    </div>
                 </div>
             </div>
         </div>

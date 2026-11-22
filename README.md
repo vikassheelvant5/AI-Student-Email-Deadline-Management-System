@@ -83,6 +83,14 @@ An enterprise-grade, full-stack student productivity platform designed for colle
     - Generates contextual draft replies in `Formal`, `Polite`, or `Short & Professional` tones for faculty, placement officers, and coordinators.
     - Explicitly safeguards student privacy: drafts are editable and never dispatched without consent.
 
+15. **Real Gmail Integration (Official Google OAuth 2.0 & Gmail API)**
+    - **Zero-Password Authentication:** Students authorize access directly through Google's consent screen; the application never sees or stores Gmail passwords.
+    - **Strict Read-Only Scope:** Requests exclusively `https://www.googleapis.com/auth/gmail.readonly` plus userinfo; never requests send, edit, or delete permissions.
+    - **Interactive Inbox Browser:** Browse live Gmail messages with search, filter presets (All, Unread, Academic), and selection checkboxes.
+    - **Selective & Incremental Sync:** Choose exactly which emails to import, or run one-click Quick Sync. Existing messages are tracked by `gmail_message_id` to prevent duplicate processing.
+    - **Full AI Processing Pipeline:** Automatically runs imported emails through summarization, 12-class categorization, priority detection with explainability badges, deadline extraction, calendar sync, and task conversion.
+    - **One-Click Disconnect:** Revokes OAuth access tokens with Google API and purges credentials.
+
 ---
 
 ## 🛠️ Technology Stack
@@ -108,6 +116,7 @@ erDiagram
     USERS ||--|| USER_PROFILES : has
     USERS ||--|| USER_SETTINGS : configures
     USERS ||--o{ EMAIL_GROUPS : organizes
+    USERS ||--o| GMAIL_CONNECTIONS : links
     EMAILS ||--o{ EMAIL_SUMMARIES : has
     EMAILS ||--o{ TASKS : generates
     EMAILS ||--o{ PLACEMENT_REQUIREMENTS : extracts
@@ -162,6 +171,46 @@ python run.py
 ```
 Open your browser and navigate to: **[http://127.0.0.1:5000](http://127.0.0.1:5000)**
 
+### 8. Configuring Official Google Gmail Integration (Optional)
+To enable live synchronization with your real Gmail account via Google OAuth 2.0:
+
+1. **Google Cloud Console Project Setup:**
+   - Go to [Google Cloud Console](https://console.cloud.google.com/).
+   - Create a new project (e.g., `Student-AI-Email-System`).
+   - Navigate to **APIs & Services > Library**, search for **Gmail API**, and click **Enable**.
+
+2. **Configure OAuth Consent Screen:**
+   - Go to **APIs & Services > OAuth consent screen**.
+   - Select User Type: **External** and click **Create**.
+   - Fill in App Name (`Student AI Email`), User Support Email, and Developer Contact Email.
+   - On the **Scopes** page, click **Add or Remove Scopes** and add:
+     - `https://www.googleapis.com/auth/gmail.readonly`
+     - `https://www.googleapis.com/auth/userinfo.email`
+     - `openid`
+   - On the **Test Users** page, add your Gmail address (e.g. `yourname@gmail.com`).
+
+3. **Create OAuth 2.0 Client Credentials:**
+   - Go to **APIs & Services > Credentials** > **Create Credentials** > **OAuth client ID**.
+   - Application Type: **Web application**.
+   - Name: `Student AI Web Client`.
+   - **Authorized redirect URIs**: Add `http://127.0.0.1:5000/gmail/callback` (and `http://localhost:5000/gmail/callback`).
+   - Click **Create**.
+
+4. **Provide Credentials to Application:**
+   - **Option A (.env file):** Set your client credentials in `.env`:
+     ```env
+     GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
+     GOOGLE_CLIENT_SECRET=your_client_secret
+     GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/gmail/callback
+     ```
+   - **Option B (client_secret.json):** Download the JSON credentials file from Google Cloud Console, rename it to `client_secret.json`, and place it in the project root directory.
+
+5. **Connect & Sync in the Application:**
+   - Log into Student AI and click **"Connect Gmail Account"** on the Dashboard or Sidebar.
+   - Authorize access directly on Google's consent screen. Zero passwords are ever entered or stored in the app!
+   - Browse your live Gmail messages, use search & filter presets, and click **"Import Selected with AI"** or **"Quick Sync"**.
+   - All imported messages are run through the full AI summarization, categorization, priority, deadline, and task extraction pipelines automatically.
+
 ---
 
 ## 🧪 Testing and Empirical Evaluation
@@ -213,10 +262,12 @@ AI_Student_Email_System/
 │   │   ├── placement.py          # Eligibility verification engine
 │   │   ├── planner.py            # AI study & task scheduler
 │   │   ├── analytics.py          # Dynamic productivity insights
+│   │   ├── gmail.py              # Official Google OAuth 2.0 & Gmail API routes
 │   │   └── api.py                # REST JSON API endpoints
 │   ├── services/                 # AI & NLP service layer
 │   │   ├── ai_nlp_service.py     # Summarizer, Classifier, Priority, RAG engine
 │   │   ├── email_parser.py       # .txt, .eml, .csv & paste parser
+│   │   ├── gmail_service.py      # Google OAuth2 & Gmail inbox sync service
 │   │   └── scheduler_service.py  # APScheduler deadline reminder job
 │   ├── static/                   # Static assets
 │   │   ├── css/style.css         # Modern card & SaaS UI styles
@@ -226,6 +277,7 @@ AI_Student_Email_System/
 │       ├── auth/                 # Login, Register, Forgot Password
 │       ├── dashboard/            # Central metric cards & charts
 │       ├── emails/               # List, Detail (Side-by-side), Upload
+│       ├── gmail/                # Connect landing, Setup guide & Inbox viewer
 │       ├── tasks/                # Kanban board & table view
 │       ├── calendar/             # FullCalendar view
 │       ├── reminders/            # Notification history & preferences
@@ -239,6 +291,7 @@ AI_Student_Email_System/
 │   └── seed_data.py              # Realistic synthetic academic email generator
 ├── tests/
 │   ├── test_all.py               # Full test suite covering all modules
+│   ├── test_gmail.py             # Gmail OAuth, message parsing, and sync tests
 │   ├── evaluate_models.py        # Quantitative model benchmark script
 │   └── evaluation_report.md      # Auto-generated benchmark report
 ├── uploads/                      # Uploaded file attachments storage
@@ -252,7 +305,9 @@ AI_Student_Email_System/
 ---
 
 ## 🔒 Security & Data Isolation
-- **Strict User-Level Scoping:** Every query enforces `user_id == current_user.id`. No student can access another student's emails or tasks.
+- **Strict User-Level Scoping:** Every query enforces `user_id == current_user.id`. No student can access another student's emails, tasks, or Gmail connection.
+- **Zero-Password Gmail Authorization:** Users authenticate strictly through Google's official OAuth 2.0 consent portal. No Google passwords are ever entered, handled, or stored by the application.
+- **Minimum Privilege & Read-Only Guarantee:** Exclusively requests `https://www.googleapis.com/auth/gmail.readonly`. The system has zero capability to alter, send, archive, or delete messages in the user's Gmail inbox.
 - **Untrusted Content Sanitization:** Email bodies are treated as raw data; prompt injection protections are enforced in RAG answering.
 - **CSRF & Session Defense:** HTTPOnly and SameSite cookie policies prevent session hijacking and cross-site requests.
 - **Password Hashing:** Werkzeug PBKDF2 with SHA-256 salts.

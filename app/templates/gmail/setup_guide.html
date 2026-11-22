@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Google Cloud Setup Guide - Student AI{% endblock %}
+{% block header_title %}Google Cloud Console Configuration{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card p-4 p-md-5">
+            <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-4">
+                <div class="d-flex align-items-center gap-3">
+                    <div class="bg-primary-subtle text-primary rounded-3 p-2 px-3 fs-3">
+                        <i class="bi bi-google"></i>
+                    </div>
+                    <div>
+                        <h4 class="fw-bold mb-1">Google OAuth 2.0 Credentials Setup</h4>
+                        <p class="text-secondary small mb-0">Follow this one-time setup guide to generate your Google Client ID & Secret.</p>
+                    </div>
+                </div>
+                <a href="{{ url_for('dashboard.index') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left"></i> Dashboard
+                </a>
+            </div>
+
+            <div class="alert alert-warning border-0 shadow-sm d-flex align-items-center gap-2 mb-4">
+                <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+                <div>
+                    <strong>Configuration Required:</strong> <code>GOOGLE_CLIENT_ID</code> and <code>GOOGLE_CLIENT_SECRET</code> are not configured yet in your <code>.env</code> file.
+                </div>
+            </div>
+
+            <!-- Step by Step Instructions -->
+            <div class="d-flex flex-column gap-4">
+                <!-- Step 1 -->
+                <div class="border rounded-3 p-3 p-md-4">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-primary rounded-circle p-2 px-3">1</span>
+                        <h6 class="fw-bold mb-0">Create a Project in Google Cloud Console</h6>
+                    </div>
+                    <p class="text-secondary small mb-2">Visit the Google Cloud Console to start a new project:</p>
+                    <ol class="small text-secondary ps-3 mb-0">
+                        <li>Go to <a href="https://console.cloud.google.com/" target="_blank" class="fw-semibold text-primary">Google Cloud Console <i class="bi bi-box-arrow-up-right"></i></a>.</li>
+                        <li>Click the project dropdown at the top &rarr; click <strong>"New Project"</strong> &rarr; name it <code>Student-Email-AI</code> &rarr; click <strong>Create</strong>.</li>
+                    </ol>
+                </div>
+
+                <!-- Step 2 -->
+                <div class="border rounded-3 p-3 p-md-4">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-primary rounded-circle p-2 px-3">2</span>
+                        <h6 class="fw-bold mb-0">Enable the Gmail API</h6>
+                    </div>
+                    <p class="text-secondary small mb-2">Turn on the official Gmail API for your project:</p>
+                    <ol class="small text-secondary ps-3 mb-0">
+                        <li>Navigate to <strong>APIs & Services</strong> &rarr; <strong>Library</strong>.</li>
+                        <li>Search for <strong>"Gmail API"</strong>.</li>
+                        <li>Select <strong>Gmail API</strong> and click <strong>Enable</strong>.</li>
+                    </ol>
+                </div>
+
+                <!-- Step 3 -->
+                <div class="border rounded-3 p-3 p-md-4">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-primary rounded-circle p-2 px-3">3</span>
+                        <h6 class="fw-bold mb-0">Configure the OAuth Consent Screen</h6>
+                    </div>
+                    <ol class="small text-secondary ps-3 mb-0">
+                        <li>Go to <strong>APIs & Services</strong> &rarr; <strong>OAuth consent screen</strong>.</li>
+                        <li>Select <strong>External</strong> user type &rarr; click <strong>Create</strong>.</li>
+                        <li>Fill in App Name: <code>StudentAI Email & Deadlines</code>, and enter your email address for Support and Developer contact.</li>
+                        <li>Under <strong>Scopes</strong>, click <em>Add or Remove Scopes</em> and select:
+                            <ul class="mt-1">
+                                <li><code>https://www.googleapis.com/auth/gmail.readonly</code></li>
+                                <li><code>https://www.googleapis.com/auth/userinfo.email</code></li>
+                                <li><code>openid</code></li>
+                            </ul>
+                        </li>
+                        <li>Under <strong>Test users</strong>, add your personal Gmail address (e.g. <code>yourname@gmail.com</code>).</li>
+                    </ol>
+                </div>
+
+                <!-- Step 4 -->
+                <div class="border rounded-3 p-3 p-md-4">
+                    <div class="d-flex align-items-center gap-2 mb-2">
+                        <span class="badge bg-primary rounded-circle p-2 px-3">4</span>
+                        <h6 class="fw-bold mb-0">Create OAuth 2.0 Client Credentials</h6>
+                    </div>
+                    <ol class="small text-secondary ps-3 mb-3">
+                        <li>Go to <strong>APIs & Services</strong> &rarr; <strong>Credentials</strong> &rarr; click <strong>Create Credentials</strong> &rarr; select <strong>OAuth client ID</strong>.</li>
+                        <li>Application type: select <strong>Web application</strong>.</li>
+                        <li>Name: <code>StudentAI Web Client</code>.</li>
+                        <li>Under <strong>Authorized redirect URIs</strong>, add:
+                            <div class="bg-body-tertiary p-2 rounded font-monospace small mt-1 mb-1">
+                                <code>http://127.0.0.1:5000/gmail/callback</code><br>
+                                <code>http://localhost:5000/gmail/callback</code>
+                            </div>
+                        </li>
+                        <li>Click <strong>Create</strong>. Google will display your <strong>Client ID</strong> and <strong>Client Secret</strong>.</li>
+                    </ol>
+
+                    <h6 class="fw-bold mb-2">Add Credentials to your <code>.env</code> file:</h6>
+                    <div class="bg-dark text-light p-3 rounded font-monospace small position-relative">
+                        <pre class="mb-0 text-light"><code># Google OAuth 2.0 & Gmail API
+GOOGLE_CLIENT_ID=your_client_id_here.apps.googleusercontent.com
+GOOGLE_CLIENT_SECRET=your_client_secret_here
+GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/gmail/callback</code></pre>
+                    </div>
+                    <small class="text-secondary mt-2 d-block">Alternatively, save Google's downloaded JSON as <code>client_secret.json</code> in the project root directory.</small>
+                </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">
+                <a href="{{ url_for('gmail.connect') }}" class="btn btn-primary d-flex align-items-center gap-2">
+                    <i class="bi bi-arrow-repeat"></i> Try Connecting Again
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

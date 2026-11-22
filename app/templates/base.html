@@ -56,6 +56,15 @@
                         <i class="bi bi-envelope-paper-fill"></i>
                         <span>My Emails</span>
                     </a>
+                    <a href="{{ url_for('gmail.inbox') }}" class="nav-link {% if request.endpoint.startswith('gmail.') %}active{% endif %}">
+                        <i class="bi bi-google text-danger"></i>
+                        <span>Gmail Inbox</span>
+                        {% if gmail_connected %}
+                        <span class="badge rounded-pill bg-success-subtle text-success ms-auto" style="font-size: 0.65rem;">Active</span>
+                        {% else %}
+                        <span class="badge rounded-pill bg-secondary-subtle text-secondary ms-auto" style="font-size: 0.65rem;">Connect</span>
+                        {% endif %}
+                    </a>
                     <a href="{{ url_for('chat.index') }}" class="nav-link {% if request.endpoint.startswith('chat.') %}active{% endif %}">
                         <i class="bi bi-chat-heart-fill text-primary"></i>
                         <span>AI Assistant</span>

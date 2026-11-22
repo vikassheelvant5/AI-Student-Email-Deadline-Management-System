@@ -1,0 +1,63 @@
+{% extends "base.html" %}
+
+{% block title %}Connect Gmail - Student AI{% endblock %}
+{% block header_title %}Official Google Gmail Integration{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-8 col-xl-7">
+        <div class="card p-4 p-md-5 text-center shadow-sm border-0">
+            <div class="mx-auto mb-4 bg-danger-subtle text-danger rounded-circle d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+                <i class="bi bi-google fs-1"></i>
+            </div>
+
+            <h3 class="fw-bold mb-2">Connect Your Real Gmail Account</h3>
+            <p class="text-secondary mx-auto mb-4" style="max-width: 500px;">
+                Securely authorize StudentAI to fetch university circulars, assignment submissions, exam schedules, and placement drive alerts directly from your existing Gmail inbox.
+            </p>
+
+            <div class="card bg-body-tertiary border-0 p-3 p-md-4 text-start mb-4">
+                <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                    <i class="bi bi-shield-lock-fill text-success"></i> Strict Privacy & Security Architecture
+                </h6>
+                <ul class="list-unstyled mb-0 small text-secondary d-flex flex-column gap-2">
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                        <span><strong>Zero Password Entry:</strong> You authenticate directly on Google's official OAuth 2.0 login portal. StudentAI never sees or stores your Google password.</span>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                        <span><strong>Read-Only Access:</strong> We strictly request the <code>gmail.readonly</code> scope. The system cannot send, delete, archive, or alter any of your emails.</span>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                        <span><strong>Selective Import:</strong> You have full control to browse your inbox and choose exactly which emails to analyze with AI.</span>
+                    </li>
+                    <li class="d-flex align-items-start gap-2">
+                        <i class="bi bi-check-circle-fill text-success mt-1"></i>
+                        <span><strong>Instant Revocation:</strong> You can disconnect and revoke access at any time with a single click.</span>
+                    </li>
+                </ul>
+            </div>
+
+            <div class="d-flex flex-column flex-sm-row justify-content-center gap-3">
+                <a href="{{ url_for('gmail.connect') }}" class="btn btn-danger btn-lg px-4 d-flex align-items-center justify-content-center gap-2 shadow-sm">
+                    <i class="bi bi-google"></i> Connect Gmail Account
+                </a>
+                <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary btn-lg px-4">
+                    Back to Emails
+                </a>
+            </div>
+
+            {% if not is_configured %}
+            <div class="mt-4 pt-3 border-top">
+                <small class="text-muted d-block mb-1">Developer Notice:</small>
+                <small class="text-secondary">
+                    Need to set up Google OAuth credentials? <a href="{{ url_for('gmail.connect') }}" class="text-primary text-decoration-none fw-semibold">View Google Cloud Console Setup Guide <i class="bi bi-arrow-right"></i></a>
+                </small>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}

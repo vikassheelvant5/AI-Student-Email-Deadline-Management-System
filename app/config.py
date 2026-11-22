@@ -60,6 +60,21 @@ class Config:
     )
     EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 
+    # Google OAuth 2.0 & Gmail API Settings
+    GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
+    GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
+    GOOGLE_REDIRECT_URI = os.environ.get(
+        "GOOGLE_REDIRECT_URI", "http://127.0.0.1:5000/gmail/callback"
+    )
+    GOOGLE_CLIENT_SECRETS_FILE = os.environ.get(
+        "GOOGLE_CLIENT_SECRETS_FILE", os.path.join(BASE_DIR, "client_secret.json")
+    )
+    GMAIL_SCOPES = [
+        "https://www.googleapis.com/auth/gmail.readonly",
+        "https://www.googleapis.com/auth/userinfo.email",
+        "openid",
+    ]
+
 
 class DevelopmentConfig(Config):
     DEBUG = True
