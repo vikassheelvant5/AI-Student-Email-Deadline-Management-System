@@ -1,0 +1,117 @@
+{% extends "base.html" %}
+
+{% block title %}Upload Emails - Student AI{% endblock %}
+{% block header_title %}Add or Import Emails{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card p-4">
+            <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-4">
+                <div>
+                    <h5 class="fw-bold mb-1">Import Student Communications</h5>
+                    <p class="text-secondary small mb-0">Our AI pipeline will automatically parse, summarize, extract deadlines, classify categories, and assign priorities.</p>
+                </div>
+                <a href="{{ url_for('emails.list_emails') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left"></i> Back to Emails
+                </a>
+            </div>
+
+            <!-- Nav tabs -->
+            <ul class="nav nav-pills mb-4" id="uploadTab" role="tablist">
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link active d-flex align-items-center gap-2" id="paste-tab" data-bs-toggle="pill" data-bs-target="#paste-pane" type="button" role="tab">
+                        <i class="bi bi-clipboard2-plus"></i> Paste Email Content
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link d-flex align-items-center gap-2" id="files-tab" data-bs-toggle="pill" data-bs-target="#files-pane" type="button" role="tab">
+                        <i class="bi bi-file-earmark-arrow-up"></i> Upload Files (.txt, .eml)
+                    </button>
+                </li>
+                <li class="nav-item" role="presentation">
+                    <button class="nav-link d-flex align-items-center gap-2" id="csv-tab" data-bs-toggle="pill" data-bs-target="#csv-pane" type="button" role="tab">
+                        <i class="bi bi-filetype-csv"></i> Bulk CSV Upload
+                    </button>
+                </li>
+            </ul>
+
+            <!-- Tab contents -->
+            <div class="tab-content" id="uploadTabContent">
+                <!-- Mode 1: Paste Text -->
+                <div class="tab-pane fade show active" id="paste-pane" role="tabpanel">
+                    <form method="POST" action="{{ url_for('emails.upload') }}">
+                        <input type="hidden" name="upload_mode" value="paste">
+                        
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary">Subject (Optional, auto-extracted if empty)</label>
+                            <input type="text" name="subject" class="form-control" placeholder="e.g. CS301 Database Systems - Assignment 3 Due Date">
+                        </div>
+
+                        <div class="mb-3">
+                            <label class="form-label small fw-semibold text-secondary">Sender (Optional)</label>
+                            <input type="text" name="sender" class="form-control" placeholder="e.g. prof.sharma@college.edu">
+                        </div>
+
+                        <div class="mb-4">
+                            <label class="form-label small fw-semibold text-secondary">Email Body / Instructions <span class="text-danger">*</span></label>
+                            <textarea name="body" class="form-control font-monospace" rows="10" placeholder="Dear Students,&#10;&#10;Please note that Assignment 3 submission deadline is this Friday, November 28th at 11:59 PM on the Moodle portal. Late submissions will attract a 10% penalty. Ensure you include your SQL query scripts and report.&#10;&#10;Best regards,&#10;Course Coordinator" required></textarea>
+                            <small class="text-secondary mt-1 d-block">You can paste the entire email body including greetings and signatures.</small>
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="submit" class="btn btn-primary d-flex align-items-center gap-2">
+                                <i class="bi bi-magic"></i> Process with AI Pipeline
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Mode 2: File Upload (.txt, .eml) -->
+                <div class="tab-pane fade" id="files-pane" role="tabpanel">
+                    <form method="POST" action="{{ url_for('emails.upload') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="upload_mode" value="file">
+                        
+                        <div class="border border-2 border-dashed rounded-3 p-5 text-center mb-4 bg-body-tertiary">
+                            <i class="bi bi-cloud-arrow-up display-5 text-primary mb-2 d-block"></i>
+                            <h6 class="fw-semibold">Select one or multiple email files</h6>
+                            <p class="text-secondary small mb-3">Supports standard <code>.txt</code> text files and <code>.eml</code> RFC-822 email files.</p>
+                            <input type="file" name="email_files" class="form-control w-50 mx-auto" multiple accept=".txt,.eml">
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="submit" class="btn btn-primary d-flex align-items-center gap-2">
+                                <i class="bi bi-magic"></i> Upload & Process Files
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Mode 3: CSV Bulk Upload -->
+                <div class="tab-pane fade" id="csv-pane" role="tabpanel">
+                    <form method="POST" action="{{ url_for('emails.upload') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="upload_mode" value="file">
+                        
+                        <div class="alert alert-info border-0 shadow-sm small mb-4">
+                            <i class="bi bi-info-circle me-1"></i> <strong>CSV Format:</strong> Columns should include <code>subject</code>, <code>sender</code>, <code>body</code>, and optionally <code>date</code>.
+                        </div>
+
+                        <div class="border border-2 border-dashed rounded-3 p-5 text-center mb-4 bg-body-tertiary">
+                            <i class="bi bi-filetype-csv display-5 text-success mb-2 d-block"></i>
+                            <h6 class="fw-semibold">Upload Email Dataset CSV</h6>
+                            <p class="text-secondary small mb-3">Batch upload multiple emails at once for analysis.</p>
+                            <input type="file" name="email_files" class="form-control w-50 mx-auto" accept=".csv">
+                        </div>
+
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="submit" class="btn btn-primary d-flex align-items-center gap-2">
+                                <i class="bi bi-magic"></i> Process CSV Records
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

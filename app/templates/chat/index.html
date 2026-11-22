@@ -1,0 +1,218 @@
+{% extends "base.html" %}
+
+{% block title %}AI Email Assistant (RAG) - Student AI{% endblock %}
+{% block header_title %}AI Assistant & RAG Email Search{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-lg-10">
+        <div class="card p-0 overflow-hidden shadow-sm">
+            <!-- Chat Header -->
+            <div class="card-header bg-body p-3 border-bottom d-flex justify-content-between align-items-center">
+                <div class="d-flex align-items-center gap-2">
+                    <div class="p-2 rounded-3 bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 36px; height: 36px;">
+                        <i class="bi bi-robot fs-5"></i>
+                    </div>
+                    <div>
+                        <h6 class="fw-bold mb-0">Student Email AI Co-Pilot</h6>
+                        <small class="text-secondary" style="font-size: 0.75rem;">Grounded RAG strictly over your uploaded emails & tasks</small>
+                    </div>
+                </div>
+
+                <button id="clearChatBtn" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1">
+                    <i class="bi bi-trash3"></i> Clear Chat
+                </button>
+            </div>
+
+            <!-- Suggested Quick Questions -->
+            <div class="p-2 bg-body-tertiary border-bottom d-flex align-items-center gap-1 overflow-x-auto text-nowrap">
+                <span class="small fw-semibold text-secondary me-2 ps-2" style="font-size: 0.72rem;">Suggested:</span>
+                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What are my upcoming deadlines?</button>
+                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which placement drives have been announced?</button>
+                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Show all scholarship emails</button>
+                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What tasks are pending?</button>
+                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which assignments are due this week?</button>
+            </div>
+
+            <!-- Messages Window -->
+            <div class="chat-window">
+                <div class="chat-messages-container" id="chatContainer">
+                    <!-- Default Greeting -->
+                    <div class="chat-bubble chat-bubble-assistant">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <i class="bi bi-robot text-primary"></i>
+                            <strong class="small">StudentAI Co-Pilot</strong>
+                        </div>
+                        <p class="mb-1">
+                            Hello! I am your AI Academic Assistant. Ask me anything about your university emails, exam timetables, assignment deadlines, or placement eligibility requirements.
+                        </p>
+                        <small class="text-secondary d-block" style="font-size: 0.72rem;">
+                            🔒 Answers are strictly verified against your stored records and never hallucinated.
+                        </small>
+                    </div>
+
+                    <!-- Render Existing Messages -->
+                    {% for msg in messages %}
+                    <div class="chat-bubble {% if msg.sender == 'user' %}chat-bubble-user{% else %}chat-bubble-assistant{% endif %}">
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            {% if msg.sender == 'user' %}
+                                <strong class="small">You</strong>
+                            {% else %}
+                                <i class="bi bi-robot text-primary"></i>
+                                <strong class="small">StudentAI Co-Pilot</strong>
+                            {% endif %}
+                            <small class="text-body-secondary ms-auto" style="font-size: 0.68rem;">{{ msg.created_at.strftime('%I:%M %p') }}</small>
+                        </div>
+                        <div class="message-text" style="white-space: pre-wrap;">{{ msg.message }}</div>
+
+                        {% set sources = msg.get_sources() %}
+                        {% if sources %}
+                        <div class="mt-2 pt-2 border-top">
+                            <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Sources:</small>
+                            <div class="d-flex flex-wrap gap-1">
+                                {% for s in sources %}
+                                <a href="{{ url_for('emails.detail', email_id=s.id) }}" class="citation-pill" target="_blank">
+                                    <i class="bi bi-link-45deg"></i> {{ s.subject[:35] }}...
+                                </a>
+                                {% endfor %}
+                            </div>
+                        </div>
+                        {% endif %}
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <!-- Input Box -->
+                <div class="p-3 bg-body border-top">
+                    <form id="chatForm" class="d-flex gap-2">
+                        <input type="text" id="chatInput" class="form-control" placeholder="Ask about deadlines, exam dates, placements or assignments..." autocomplete="off" required>
+                        <button type="submit" class="btn btn-primary d-flex align-items-center gap-2 px-3" id="sendBtn">
+                            <i class="bi bi-send-fill"></i>
+                            <span class="d-none d-sm-inline">Ask</span>
+                        </button>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const chatContainer = document.getElementById('chatContainer');
+    const chatForm = document.getElementById('chatForm');
+    const chatInput = document.getElementById('chatInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const clearBtn = document.getElementById('clearChatBtn');
+
+    // Scroll to bottom
+    function scrollToBottom() {
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+    }
+    scrollToBottom();
+
+    // Quick prompts
+    document.querySelectorAll('.quick-prompt').forEach(btn => {
+        btn.addEventListener('click', () => {
+            chatInput.value = btn.textContent;
+            chatForm.dispatchEvent(new Event('submit'));
+        });
+    });
+
+    chatForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const query = chatInput.value.trim();
+        if (!query) return;
+
+        // Render user message bubble
+        const userBubble = document.createElement('div');
+        userBubble.className = 'chat-bubble chat-bubble-user';
+        userBubble.innerHTML = `
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <strong class="small">You</strong>
+                <small class="ms-auto" style="font-size: 0.68rem;">Just now</small>
+            </div>
+            <div class="message-text">${escapeHtml(query)}</div>
+        `;
+        chatContainer.appendChild(userBubble);
+        chatInput.value = '';
+        scrollToBottom();
+
+        // Render loading indicator
+        const loadingBubble = document.createElement('div');
+        loadingBubble.className = 'chat-bubble chat-bubble-assistant';
+        loadingBubble.id = 'loadingBubble';
+        loadingBubble.innerHTML = `
+            <div class="d-flex align-items-center gap-2">
+                <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
+                <small class="text-secondary">Retrieving email embeddings and reasoning...</small>
+            </div>
+        `;
+        chatContainer.appendChild(loadingBubble);
+        scrollToBottom();
+
+        try {
+            const res = await fetch("{{ url_for('chat.send_message') }}", {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ message: query, session_id: {{ session.id }} })
+            });
+            const data = await res.json();
+            loadingBubble.remove();
+
+            if (data.status === 'success') {
+                const assistantBubble = document.createElement('div');
+                assistantBubble.className = 'chat-bubble chat-bubble-assistant';
+                
+                let sourcesHtml = '';
+                if (data.sources && data.sources.length > 0) {
+                    sourcesHtml = `
+                        <div class="mt-2 pt-2 border-top">
+                            <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Sources:</small>
+                            <div class="d-flex flex-wrap gap-1">
+                                ${data.sources.map(s => `
+                                    <a href="/emails/${s.id}" class="citation-pill" target="_blank">
+                                        <i class="bi bi-link-45deg"></i> ${escapeHtml(s.subject.substring(0, 35))}...
+                                    </a>
+                                `).join('')}
+                            </div>
+                        </div>
+                    `;
+                }
+
+                assistantBubble.innerHTML = `
+                    <div class="d-flex align-items-center gap-2 mb-1">
+                        <i class="bi bi-robot text-primary"></i>
+                        <strong class="small">StudentAI Co-Pilot</strong>
+                        <small class="text-body-secondary ms-auto" style="font-size: 0.68rem;">Just now</small>
+                    </div>
+                    <div class="message-text" style="white-space: pre-wrap;">${escapeHtml(data.reply)}</div>
+                    ${sourcesHtml}
+                `;
+                chatContainer.appendChild(assistantBubble);
+                scrollToBottom();
+            }
+        } catch (err) {
+            loadingBubble.remove();
+            const errBubble = document.createElement('div');
+            errBubble.className = 'chat-bubble chat-bubble-assistant text-danger';
+            errBubble.textContent = "Failed to connect to the AI engine. Please verify server status.";
+            chatContainer.appendChild(errBubble);
+            scrollToBottom();
+        }
+    });
+
+    clearBtn.addEventListener('click', async () => {
+        if (!confirm('Clear all conversation messages?')) return;
+        await fetch("{{ url_for('chat.clear_chat') }}", { method: 'POST' });
+        window.location.reload();
+    });
+
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text;
+        return div.innerHTML;
+    }
+</script>
+{% endblock %}

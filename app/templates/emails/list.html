@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}My Emails - Student AI{% endblock %}
+{% block header_title %}Student Communications Repository{% endblock %}
+
+{% block content %}
+<div class="card p-3 mb-4">
+    <!-- Search & Filter Bar -->
+    <form method="GET" action="{{ url_for('emails.list_emails') }}" class="row g-2 align-items-center">
+        <div class="col-md-4">
+            <div class="input-group">
+                <span class="input-group-text bg-body-tertiary border-end-0 text-secondary"><i class="bi bi-search"></i></span>
+                <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Search by subject, sender, or content..." value="{{ search_query }}">
+            </div>
+        </div>
+
+        <div class="col-md-3">
+            <select name="category" class="form-select">
+                <option value="All" {% if not category_filter or category_filter == 'All' %}selected{% endif %}>All Categories</option>
+                {% for cat in categories %}
+                <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <select name="priority" class="form-select">
+                <option value="All" {% if not priority_filter or priority_filter == 'All' %}selected{% endif %}>All Priorities</option>
+                <option value="Critical" {% if priority_filter == 'Critical' %}selected{% endif %}>Critical</option>
+                <option value="High" {% if priority_filter == 'High' %}selected{% endif %}>High</option>
+                <option value="Medium" {% if priority_filter == 'Medium' %}selected{% endif %}>Medium</option>
+                <option value="Low" {% if priority_filter == 'Low' %}selected{% endif %}>Low</option>
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <select name="sort" class="form-select">
+                <option value="date_desc" {% if sort_by == 'date_desc' %}selected{% endif %}>Newest First</option>
+                <option value="date_asc" {% if sort_by == 'date_asc' %}selected{% endif %}>Oldest First</option>
+                <option value="priority_desc" {% if sort_by == 'priority_desc' %}selected{% endif %}>Highest Priority</option>
+            </select>
+        </div>
+
+        <div class="col-md-1 d-flex gap-1">
+            <button type="submit" class="btn btn-outline-primary w-100" title="Apply Filters">
+                <i class="bi bi-funnel"></i>
+            </button>
+            <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary" title="Reset Filters">
+                <i class="bi bi-arrow-counterclockwise"></i>
+            </a>
+        </div>
+    </form>
+</div>
+
+<!-- Email Cards List -->
+{% if emails %}
+<div class="d-flex flex-column gap-3 mb-4">
+    {% for email in emails %}
+    <div class="card p-3 border-start border-4 {% if email.priority == 'Critical' %}border-danger{% elif email.priority == 'High' %}border-warning{% elif email.priority == 'Medium' %}border-info{% else %}border-secondary{% endif %}">
+        <div class="d-flex flex-column flex-md-row justify-content-between align-items-start gap-2 mb-2">
+            <div class="flex-grow-1">
+                <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                    <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="fw-bold fs-6 text-body text-decoration-none hover-primary">
+                        {{ email.subject }}
+                    </a>
+                    {% if not email.is_read %}
+                    <span class="badge bg-primary-subtle text-primary rounded-pill" style="font-size: 0.65rem;">New</span>
+                    {% endif %}
+                </div>
+                <div class="text-secondary small d-flex align-items-center gap-3 flex-wrap">
+                    <span><i class="bi bi-person"></i> {{ email.sender }}</span>
+                    <span><i class="bi bi-clock"></i> {{ email.received_date.strftime('%b %d, %Y %I:%M %p') }}</span>
+                    <span><i class="bi bi-tag"></i> {{ email.category }}</span>
+                </div>
+            </div>
+
+            <div class="d-flex align-items-center gap-2">
+                <span class="badge badge-priority-{{ email.priority|lower }}" style="font-size: 0.75rem;">
+                    {{ email.priority }} Priority
+                </span>
+                <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="btn btn-sm btn-outline-primary">
+                    View AI Analysis <i class="bi bi-chevron-right"></i>
+                </a>
+            </div>
+        </div>
+
+        <!-- AI Summary Preview -->
+        <div class="bg-body-tertiary rounded-3 p-2 px-3 mt-2 border">
+            <div class="d-flex align-items-center gap-2 mb-1">
+                <i class="bi bi-stars text-primary small"></i>
+                <small class="fw-semibold text-secondary text-uppercase" style="font-size: 0.68rem;">AI Summary</small>
+            </div>
+            <p class="small text-body mb-0">
+                {% if email.summaries %}
+                    {{ email.summaries[0].short_summary }}
+                {% else %}
+                    {{ email.body[:220] }}...
+                {% endif %}
+            </p>
+        </div>
+
+        <!-- Deadlines / Action items count footer -->
+        {% set d_count = email.get_deadlines_list()|length %}
+        {% set a_count = email.get_action_items_list()|length %}
+        {% if d_count > 0 or a_count > 0 %}
+        <div class="d-flex align-items-center gap-3 mt-2 pt-2 border-top small text-secondary">
+            {% if d_count > 0 %}
+            <span><i class="bi bi-calendar-event text-danger"></i> <strong>{{ d_count }}</strong> deadline(s) detected</span>
+            {% endif %}
+            {% if a_count > 0 %}
+            <span><i class="bi bi-check2-square text-success"></i> <strong>{{ a_count }}</strong> action item(s)</span>
+            {% endif %}
+        </div>
+        {% endif %}
+    </div>
+    {% endfor %}
+</div>
+
+<!-- Pagination -->
+{% if pagination.pages > 1 %}
+<nav aria-label="Page navigation">
+    <ul class="pagination justify-content-center">
+        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.prev_num, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">Previous</a>
+        </li>
+        {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
+            {% if p %}
+                <li class="page-item {% if p == pagination.page %}active{% endif %}">
+                    <a class="page-link" href="{{ url_for('emails.list_emails', page=p, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">{{ p }}</a>
+                </li>
+            {% else %}
+                <li class="page-item disabled"><span class="page-link">…</span></li>
+            {% endif %}
+        {% endfor %}
+        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.next_num, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">Next</a>
+        </li>
+    </ul>
+</nav>
+{% endif %}
+
+{% else %}
+<div class="card p-5 text-center">
+    <i class="bi bi-envelope-x display-4 text-secondary mb-3"></i>
+    <h5>No Emails Found</h5>
+    <p class="text-secondary small mb-4">No emails matched your active search or filters.</p>
+    <div>
+        <a href="{{ url_for('emails.upload') }}" class="btn btn-primary btn-sm me-2">Add New Email</a>
+        <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

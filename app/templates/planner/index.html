@@ -1,0 +1,101 @@
+{% extends "base.html" %}
+
+{% block title %}Smart Study Planner - Student AI{% endblock %}
+{% block header_title %}Smart Academic & Study Schedule Planner{% endblock %}
+
+{% block content %}
+<!-- Overview Banner -->
+<div class="card p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <span class="badge bg-primary-subtle text-primary mb-1">AI Productivity Optimization</span>
+            <h5 class="fw-bold mb-1">Optimized Study & Deadline Schedule</h5>
+            <p class="text-secondary small mb-0">{{ plan_summary }}</p>
+        </div>
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge bg-secondary-subtle text-secondary py-2 px-3">
+                <strong>{{ active_count }}</strong> Active Tasks
+            </span>
+            {% if urgent_count > 0 %}
+            <span class="badge bg-danger py-2 px-3">
+                <strong>{{ urgent_count }}</strong> Urgent Priorities
+            </span>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Schedule Timeline Slots -->
+    <div class="col-lg-8">
+        <div class="card p-3 mb-4">
+            <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-calendar-range text-primary"></i> Recommended Study Time Blocks
+            </h6>
+
+            {% if schedule %}
+            <div class="d-flex flex-column gap-3">
+                {% for slot in schedule %}
+                <div class="p-3 border rounded-3 bg-body-tertiary border-start border-4 {% if slot.priority == 'Critical' %}border-danger{% elif slot.priority == 'High' %}border-warning{% else %}border-primary{% endif %}">
+                    <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
+                        <div>
+                            <span class="badge bg-body text-secondary border small mb-1">{{ slot.day }}</span>
+                            <span class="badge bg-primary-subtle text-primary small mb-1">{{ slot.time_slot }}</span>
+                            <h6 class="fw-bold text-body mb-0">{{ slot.session_name }}: {{ slot.task_title }}</h6>
+                        </div>
+                        <span class="badge badge-priority-{{ slot.priority|lower }}">
+                            {{ slot.priority }} Priority
+                        </span>
+                    </div>
+
+                    <p class="text-secondary small mb-2" style="font-size: 0.8rem;">
+                        <i class="bi bi-lightbulb text-warning me-1"></i> <strong>Recommendation Rationale:</strong> {{ slot.recommendation_reason }}
+                    </p>
+
+                    <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
+                        <span><i class="bi bi-clock-history"></i> Est. Focus Time: <strong>{{ slot.estimated_hours }} hrs</strong></span>
+                        <span><i class="bi bi-tag"></i> {{ slot.category }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-cup-hot text-secondary display-5 mb-2 d-block"></i>
+                <h6 class="fw-semibold">All Tasks Completed!</h6>
+                <p class="text-secondary small mb-0">No active tasks are pending in your queue. Upload new emails or create manual tasks to generate your next study plan.</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Active Tasks Estimated Duration Manager -->
+    <div class="col-lg-4">
+        <div class="card p-3">
+            <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-hourglass-split text-primary"></i> Task Durations
+            </h6>
+            <p class="text-secondary small mb-3">Adjust estimated hours for your tasks. The planner will balance session allocations accordingly.</p>
+
+            <div class="d-flex flex-column gap-2">
+                {% for t in tasks %}
+                {% if t.status != 'Completed' %}
+                <div class="p-2 border rounded-2 bg-body-tertiary">
+                    <span class="fw-semibold small text-body d-block text-truncate mb-1">{{ t.title }}</span>
+                    <form method="POST" action="{{ url_for('planner.update_hours', task_id=t.id) }}" class="d-flex align-items-center gap-2">
+                        <div class="input-group input-group-sm">
+                            <input type="number" step="0.5" min="0.5" name="estimated_hours" class="form-control" value="{{ t.estimated_hours or 2.0 }}">
+                            <span class="input-group-text">hrs</span>
+                        </div>
+                        <button type="submit" class="btn btn-sm btn-outline-primary py-1 px-2" title="Save Duration">
+                            <i class="bi bi-check-lg"></i>
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

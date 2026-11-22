@@ -1,0 +1,339 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Student AI{% endblock %}
+{% block header_title %}Student Command Dashboard{% endblock %}
+
+{% block content %}
+<div class="row g-3 mb-4">
+    <!-- Top 4 Primary Metric Cards -->
+    <div class="col-sm-6 col-xl-3">
+        <div class="card metric-card h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-semibold text-secondary">Emails Processed</span>
+                <div class="metric-icon bg-primary-subtle text-primary">
+                    <i class="bi bi-envelope-check"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2">
+                <h3 class="fw-bold mb-0 text-body">{{ total_emails }}</h3>
+                {% if unread_emails > 0 %}
+                <span class="badge bg-warning-subtle text-warning-emphasis rounded-pill" style="font-size: 0.72rem;">{{ unread_emails }} Unread</span>
+                {% endif %}
+            </div>
+            <small class="text-secondary mt-1 d-block">AI parsed & categorized</small>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card metric-card h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-semibold text-secondary">High Priority</span>
+                <div class="metric-icon bg-danger-subtle text-danger">
+                    <i class="bi bi-exclamation-octagon"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2">
+                <h3 class="fw-bold mb-0 text-danger">{{ high_priority_emails }}</h3>
+                <span class="text-secondary small">Critical / High</span>
+            </div>
+            <small class="text-secondary mt-1 d-block">Urgent academic items</small>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card metric-card h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-semibold text-secondary">Pending Tasks</span>
+                <div class="metric-icon bg-info-subtle text-info">
+                    <i class="bi bi-clock-history"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2">
+                <h3 class="fw-bold mb-0 text-body">{{ pending_tasks }}</h3>
+                {% if overdue_tasks > 0 %}
+                <span class="badge bg-danger text-white rounded-pill" style="font-size: 0.72rem;">{{ overdue_tasks }} Overdue</span>
+                {% endif %}
+            </div>
+            <small class="text-secondary mt-1 d-block">{{ completed_tasks }} completed to date</small>
+        </div>
+    </div>
+
+    <div class="col-sm-6 col-xl-3">
+        <div class="card metric-card h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <span class="small fw-semibold text-secondary">Next 7-Day Deadlines</span>
+                <div class="metric-icon bg-success-subtle text-success">
+                    <i class="bi bi-calendar-event"></i>
+                </div>
+            </div>
+            <div class="d-flex align-items-baseline gap-2">
+                <h3 class="fw-bold mb-0 text-success">{{ upcoming_deadlines_count }}</h3>
+                <span class="badge bg-success-subtle text-success rounded-pill" style="font-size: 0.72rem;">Active</span>
+            </div>
+            <small class="text-secondary mt-1 d-block">Upcoming submissions & exams</small>
+        </div>
+    </div>
+</div>
+
+<!-- Secondary Banner: Placement Drives & Scholarships -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-6">
+        <div class="card p-3 border-start border-4 border-success h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-building text-success fs-5"></i>
+                    <h6 class="mb-0 fw-bold">Active Placement Opportunities</h6>
+                </div>
+                <span class="badge bg-success-subtle text-success">{{ placement_count }} Drives</span>
+            </div>
+            {% if placement_emails %}
+            <div class="list-group list-group-flush mt-2">
+                {% for pe in placement_emails %}
+                <a href="{{ url_for('emails.detail', email_id=pe.id) }}" class="list-group-item list-group-item-action px-2 py-2 border-0 rounded-2 d-flex justify-content-between align-items-center">
+                    <div class="text-truncate me-2">
+                        <span class="fw-semibold d-block text-truncate small">{{ pe.subject }}</span>
+                        <small class="text-secondary">{{ pe.sender }}</small>
+                    </div>
+                    <span class="badge badge-priority-{{ pe.priority|lower }}">{{ pe.priority }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-secondary small mb-0 mt-2">No active placement emails currently detected.</p>
+            {% endif %}
+            <div class="mt-3 text-end">
+                <a href="{{ url_for('placement.index') }}" class="small fw-semibold text-decoration-none">Open Placement Checker <i class="bi bi-arrow-right"></i></a>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-6">
+        <div class="card p-3 border-start border-4 border-warning h-100">
+            <div class="d-flex align-items-center justify-content-between mb-2">
+                <div class="d-flex align-items-center gap-2">
+                    <i class="bi bi-award text-warning fs-5"></i>
+                    <h6 class="mb-0 fw-bold">Scholarship Alerts</h6>
+                </div>
+                <span class="badge bg-warning-subtle text-warning-emphasis">{{ scholarship_count }} Schemes</span>
+            </div>
+            {% if scholarship_emails %}
+            <div class="list-group list-group-flush mt-2">
+                {% for se in scholarship_emails %}
+                <a href="{{ url_for('emails.detail', email_id=se.id) }}" class="list-group-item list-group-item-action px-2 py-2 border-0 rounded-2 d-flex justify-content-between align-items-center">
+                    <div class="text-truncate me-2">
+                        <span class="fw-semibold d-block text-truncate small">{{ se.subject }}</span>
+                        <small class="text-secondary">{{ se.sender }}</small>
+                    </div>
+                    <span class="badge bg-info-subtle text-info">{{ se.category }}</span>
+                </a>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-secondary small mb-0 mt-2">No scholarship announcements currently logged.</p>
+            {% endif %}
+            <div class="mt-3 text-end">
+                <a href="{{ url_for('emails.list_emails', category='Scholarships') }}" class="small fw-semibold text-decoration-none">View All Scholarships <i class="bi bi-arrow-right"></i></a>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Charts Row -->
+<div class="row g-3 mb-4">
+    <!-- Category Doughnut Chart -->
+    <div class="col-lg-7">
+        <div class="card p-3 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="mb-0 fw-bold">Emails by Category</h6>
+                <small class="text-secondary">Distribution of academic correspondence</small>
+            </div>
+            <div style="height: 280px; position: relative;">
+                <canvas id="categoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Priority Breakdown & Productivity -->
+    <div class="col-lg-5">
+        <div class="card p-3 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="mb-0 fw-bold">Priority Breakdown</h6>
+                <span class="badge bg-primary-subtle text-primary">Live</span>
+            </div>
+            <div style="height: 200px; position: relative;" class="mb-3">
+                <canvas id="priorityChart"></canvas>
+            </div>
+            <div class="border-top pt-2">
+                <div class="d-flex justify-content-between align-items-center mb-1">
+                    <span class="small fw-semibold text-secondary">Task On-Time Completion Rate</span>
+                    <span class="small fw-bold text-primary">{{ completion_rate }}%</span>
+                </div>
+                <div class="progress" style="height: 6px;">
+                    <div class="progress-bar bg-primary" role="progressbar" style="width: {{ completion_rate }}%"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Summaries & Approaching Deadlines -->
+<div class="row g-3">
+    <!-- Recent Summaries -->
+    <div class="col-lg-8">
+        <div class="card p-3">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="mb-0 fw-bold">Recent Email Summaries</h6>
+                <a href="{{ url_for('emails.list_emails') }}" class="small text-decoration-none">View All Emails <i class="bi bi-arrow-right"></i></a>
+            </div>
+            {% if recent_emails %}
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0">
+                    <thead class="table-light">
+                        <tr class="small text-secondary">
+                            <th>Email Subject</th>
+                            <th>Category</th>
+                            <th>Priority</th>
+                            <th>AI Summary</th>
+                            <th class="text-end">Action</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for email in recent_emails %}
+                        <tr>
+                            <td style="max-width: 200px;">
+                                <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="fw-semibold text-body text-decoration-none d-block text-truncate">
+                                    {{ email.subject }}
+                                </a>
+                                <small class="text-secondary d-block text-truncate">{{ email.sender }}</small>
+                            </td>
+                            <td>
+                                <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill" style="font-size: 0.72rem;">{{ email.category }}</span>
+                            </td>
+                            <td>
+                                <span class="badge badge-priority-{{ email.priority|lower }}" style="font-size: 0.72rem;">{{ email.priority }}</span>
+                            </td>
+                            <td style="max-width: 280px;" class="text-truncate small text-secondary">
+                                {% if email.summaries %}
+                                    {{ email.summaries[0].short_summary }}
+                                {% else %}
+                                    {{ email.body[:80] }}...
+                                {% endif %}
+                            </td>
+                            <td class="text-end">
+                                <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="btn btn-sm btn-outline-primary py-1 px-2">
+                                    Review
+                                </a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-inbox text-secondary display-6 d-block mb-2"></i>
+                <h6 class="fw-semibold mb-1">No emails uploaded yet</h6>
+                <p class="text-secondary small mb-3">Upload your first .txt, .eml, CSV or paste email text to begin AI processing.</p>
+                <a href="{{ url_for('emails.upload') }}" class="btn btn-sm btn-primary">Add Emails</a>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Approaching Deadlines List -->
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <div class="d-flex align-items-center justify-content-between mb-3">
+                <h6 class="mb-0 fw-bold">Approaching Deadlines</h6>
+                <a href="{{ url_for('calendar.index') }}" class="small text-decoration-none">Calendar <i class="bi bi-calendar"></i></a>
+            </div>
+            {% if upcoming_deadlines_tasks %}
+            <div class="d-flex flex-column gap-2">
+                {% for t in upcoming_deadlines_tasks %}
+                <div class="p-2 border rounded-3 bg-body-tertiary">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <span class="fw-semibold small text-body text-truncate me-2">{{ t.title }}</span>
+                        <span class="badge badge-priority-{{ t.priority|lower }}" style="font-size: 0.65rem;">{{ t.priority }}</span>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center text-secondary small">
+                        <span><i class="bi bi-calendar3"></i> {{ t.due_date.strftime('%b %d, %I:%M %p') }}</span>
+                        <span class="badge bg-secondary-subtle text-secondary">{{ t.category }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-secondary small text-center py-4 mb-0">No impending deadlines in the next 7 days.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const categoryData = {{ category_counts | tojson }};
+    const priorityData = {{ priority_counts | tojson }};
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Category Chart
+        const catCtx = document.getElementById('categoryChart');
+        if (catCtx) {
+            const catLabels = Object.keys(categoryData);
+            const catValues = Object.values(categoryData);
+            new Chart(catCtx, {
+                type: 'doughnut',
+                data: {
+                    labels: catLabels.length ? catLabels : ['No Emails'],
+                    datasets: [{
+                        data: catValues.length ? catValues : [1],
+                        backgroundColor: [
+                            '#4f46e5', '#0284c7', '#dc2626', '#16a34a',
+                            '#059669', '#ca8a04', '#9333ea', '#ea580c',
+                            '#db2777', '#0891b2', '#64748b', '#475569'
+                        ],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'right', labels: { boxWidth: 12, font: { size: 11 } } }
+                    }
+                }
+            });
+        }
+
+        // Priority Chart
+        const prioCtx = document.getElementById('priorityChart');
+        if (prioCtx) {
+            new Chart(prioCtx, {
+                type: 'bar',
+                data: {
+                    labels: ['Critical', 'High', 'Medium', 'Low'],
+                    datasets: [{
+                        label: 'Emails',
+                        data: [
+                            priorityData['Critical'] || 0,
+                            priorityData['High'] || 0,
+                            priorityData['Medium'] || 0,
+                            priorityData['Low'] || 0
+                        ],
+                        backgroundColor: ['#ef4444', '#f97316', '#3b82f6', '#94a3b8'],
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 } }
+                    },
+                    plugins: { legend: { display: false } }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

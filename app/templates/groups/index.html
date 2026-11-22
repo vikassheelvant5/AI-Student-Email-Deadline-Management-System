@@ -1,0 +1,67 @@
+{% extends "base.html" %}
+
+{% block title %}Related Email Groups - Student AI{% endblock %}
+{% block header_title %}Intelligent Related Email Groups{% endblock %}
+
+{% block content %}
+<div class="card p-4 mb-4">
+    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+        <div>
+            <h5 class="fw-bold mb-1">Semantic Conversation Clustering</h5>
+            <p class="text-secondary small mb-0">Our AI uses Sentence Transformers and cosine similarity to automatically connect multi-email threads (e.g. Placement Announcements, Aptitude Tests, Interview Schedules).</p>
+        </div>
+        <form method="POST" action="{{ url_for('groups.auto_group') }}">
+            <button type="submit" class="btn btn-primary d-flex align-items-center gap-2 shadow-sm">
+                <i class="bi bi-diagram-3-fill"></i> Discover & Group Related Emails
+            </button>
+        </form>
+    </div>
+</div>
+
+{% if groups %}
+<div class="row g-3">
+    {% for g in groups %}
+    <div class="col-md-6 col-lg-4">
+        <div class="card h-100 p-3">
+            <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="badge bg-primary-subtle text-primary">{{ g.category }}</span>
+                <span class="badge bg-secondary-subtle text-secondary rounded-pill">
+                    <i class="bi bi-envelope"></i> {{ g.members|length }} emails
+                </span>
+            </div>
+
+            <h6 class="fw-bold text-body mb-2">
+                <a href="{{ url_for('groups.detail', group_id=g.id) }}" class="text-body text-decoration-none hover-primary">
+                    {{ g.title }}
+                </a>
+            </h6>
+
+            <p class="text-secondary small mb-3 flex-grow-1" style="line-height: 1.5;">
+                {{ g.summary or g.description }}
+            </p>
+
+            <div class="border-top pt-2 mt-auto d-flex justify-content-between align-items-center">
+                <small class="text-secondary" style="font-size: 0.72rem;">Created: {{ g.created_at.strftime('%b %d, %Y') }}</small>
+                <a href="{{ url_for('groups.detail', group_id=g.id) }}" class="small fw-semibold text-primary text-decoration-none">
+                    View Thread Timeline <i class="bi bi-arrow-right"></i>
+                </a>
+            </div>
+        </div>
+    </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card p-5 text-center">
+    <i class="bi bi-collection display-5 text-secondary mb-3"></i>
+    <h5 class="fw-semibold">No Email Groups Created Yet</h5>
+    <p class="text-secondary small mb-4">Click below to let our AI scan your uploaded emails and assemble connected conversation threads automatically.</p>
+    <div>
+        <form method="POST" action="{{ url_for('groups.auto_group') }}" class="d-inline">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-magic"></i> Run AI Auto-Grouping
+            </button>
+        </form>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

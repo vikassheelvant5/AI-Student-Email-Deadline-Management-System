@@ -1,0 +1,58 @@
+{% extends "base.html" %}
+
+{% block title %}Register - Student AI{% endblock %}
+
+{% block auth_content %}
+<div class="row justify-content-center">
+    <div class="col-md-6 col-lg-5">
+        <div class="card border-0 shadow-lg p-4 bg-body rounded-4">
+            <div class="text-center mb-4">
+                <div class="logo-box bg-primary text-white rounded-3 mx-auto p-2 d-flex align-items-center justify-content-center shadow-sm mb-2" style="width: 48px; height: 48px;">
+                    <i class="bi bi-mortarboard-fill fs-4"></i>
+                </div>
+                <h4 class="fw-bold mb-1">Create Student Workspace</h4>
+                <p class="text-secondary small">Set up your AI email intelligence account</p>
+            </div>
+
+            <form method="POST" action="{{ url_for('auth.register') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Full Name</label>
+                    <input type="text" name="full_name" class="form-control" placeholder="e.g. Rahul Sharma" required autofocus>
+                </div>
+
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Username</label>
+                        <input type="text" name="username" class="form-control" placeholder="rahul28" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Student Email</label>
+                        <input type="email" name="email" class="form-control" placeholder="rahul@college.edu" required>
+                    </div>
+                </div>
+
+                <div class="row g-2 mb-4">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Password</label>
+                        <input type="password" name="password" class="form-control" placeholder="At least 6 characters" minlength="6" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Confirm Password</label>
+                        <input type="password" name="confirm_password" class="form-control" placeholder="Repeat password" minlength="6" required>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary w-100 py-2 fw-semibold shadow-sm mb-3">
+                    Create My Account
+                </button>
+            </form>
+
+            <div class="text-center border-top pt-3">
+                <p class="small text-secondary mb-0">
+                    Already registered? <a href="{{ url_for('auth.login') }}" class="fw-semibold text-primary text-decoration-none">Sign In</a>
+                </p>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

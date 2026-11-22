@@ -1,0 +1,91 @@
+import os
+
+from flask import Flask
+from flask_login import LoginManager, current_user
+
+from app.config import config_by_name
+from app.models import Notification, User, UserSettings, db
+
+login_manager = LoginManager()
+login_manager.login_view = "auth.login"
+login_manager.login_message = "Please log in to access your student dashboard."
+login_manager.login_message_category = "info"
+
+
+@login_manager.user_loader
+def load_user(user_id):
+    return User.query.get(int(user_id))
+
+
+def create_app(config_name=None):
+    if config_name is None:
+        config_name = os.environ.get("FLASK_ENV", "development")
+
+    app = Flask(__name__)
+    app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
+
+    # Ensure upload folder exists
+    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+
+    # Initialize extensions
+    db.init_app(app)
+    login_manager.init_app(app)
+
+    # Context processors for global template variables
+    @app.context_processor
+    def inject_global_data():
+        if current_user.is_authenticated:
+            unread_count = Notification.query.filter_by(
+                user_id=current_user.id, is_read=False
+            ).count()
+            user_settings = UserSettings.query.filter_by(
+                user_id=current_user.id
+            ).first()
+            user_theme = user_settings.theme if user_settings else "light"
+            return {
+                "unread_notifications_count": unread_count,
+                "user_theme": user_theme,
+            }
+        return {"unread_notifications_count": 0, "user_theme": "light"}
+
+    # Register Blueprints
+    from app.routes.analytics import analytics_bp
+    from app.routes.api import api_bp
+    from app.routes.auth import auth_bp
+    from app.routes.calendar import calendar_bp
+    from app.routes.chat import chat_bp
+    from app.routes.dashboard import dashboard_bp
+    from app.routes.emails import emails_bp
+    from app.routes.groups import groups_bp
+    from app.routes.placement import placement_bp
+    from app.routes.planner import planner_bp
+    from app.routes.reminders import reminders_bp
+    from app.routes.tasks import tasks_bp
+
+    app.register_blueprint(auth_bp)
+    app.register_blueprint(dashboard_bp)
+    app.register_blueprint(emails_bp, url_prefix="/emails")
+    app.register_blueprint(tasks_bp, url_prefix="/tasks")
+    app.register_blueprint(calendar_bp, url_prefix="/calendar")
+    app.register_blueprint(reminders_bp, url_prefix="/reminders")
+    app.register_blueprint(groups_bp, url_prefix="/groups")
+    app.register_blueprint(chat_bp, url_prefix="/chat")
+    app.register_blueprint(placement_bp, url_prefix="/placement")
+    app.register_blueprint(planner_bp, url_prefix="/planner")
+    app.register_blueprint(analytics_bp, url_prefix="/analytics")
+    app.register_blueprint(api_bp, url_prefix="/api")
+
+    # Initialize background scheduler if not in testing
+    if not app.config.get("TESTING"):
+        try:
+            from app.services.scheduler_service import reminder_scheduler
+
+            reminder_scheduler.init_app(app)
+        except Exception as e:
+            app.logger.warning(f"Could not start background scheduler: {e}")
+
+    # Create tables
+    with app.app_context():
+        db.create_all()
+
+    return app

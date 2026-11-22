@@ -1,0 +1,14 @@
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.env
+venv/
+env/
+ENV/
+instance/
+.pytest_cache/
+uploads/*
+!uploads/.gitkeep
+student_email_system.db
+*.log

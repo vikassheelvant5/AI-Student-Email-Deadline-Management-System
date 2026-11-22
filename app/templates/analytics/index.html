@@ -1,0 +1,165 @@
+{% extends "base.html" %}
+
+{% block title %}Analytics & Insights - Student AI{% endblock %}
+{% block header_title %}Academic Productivity Analytics & Insights{% endblock %}
+
+{% block content %}
+<!-- Top Insight Summary Callout -->
+<div class="row g-3 mb-4">
+    <div class="col-12">
+        <div class="card p-4 border-start border-4 border-primary">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-cpu-fill text-primary"></i> Real-time AI Productivity Insights
+            </h5>
+            <div class="row g-2">
+                {% for insight in insights %}
+                <div class="col-md-6">
+                    <div class="p-2 px-3 border rounded-3 bg-body-tertiary small d-flex align-items-center gap-2">
+                        <i class="bi bi-arrow-right-circle text-primary"></i>
+                        <span>{{ insight }}</span>
+                    </div>
+                </div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Primary Metrics Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-sm-6 col-lg-3">
+        <div class="card metric-card h-100">
+            <span class="small fw-semibold text-secondary">Total Emails Analyzed</span>
+            <h3 class="fw-bold my-1 text-body">{{ total_emails }}</h3>
+            <small class="text-secondary">Across all academic categories</small>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card metric-card h-100">
+            <span class="small fw-semibold text-secondary">On-Time Completion Rate</span>
+            <h3 class="fw-bold my-1 text-primary">{{ completion_rate }}%</h3>
+            <small class="text-secondary">{{ completed_tasks }} of {{ total_tasks }} tasks completed</small>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card metric-card h-100 border-start border-4 border-warning">
+            <span class="small fw-semibold text-secondary">Next 72-Hour Deadlines</span>
+            <h3 class="fw-bold my-1 text-warning">{{ upcoming_3_days_count }}</h3>
+            <small class="text-secondary">Crucial approaching submissions</small>
+        </div>
+    </div>
+    <div class="col-sm-6 col-lg-3">
+        <div class="card metric-card h-100 border-start border-4 border-danger">
+            <span class="small fw-semibold text-secondary">Overdue Backlog</span>
+            <h3 class="fw-bold my-1 text-danger">{{ overdue_tasks }}</h3>
+            <small class="text-secondary">Tasks passed due date</small>
+        </div>
+    </div>
+</div>
+
+<!-- Interactive Charts Row -->
+<div class="row g-3 mb-4">
+    <!-- Category Chart -->
+    <div class="col-lg-7">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Email Volume by Academic Category</h6>
+                <span class="badge bg-secondary-subtle text-secondary">Distribution</span>
+            </div>
+            <div style="height: 320px; position: relative;">
+                <canvas id="analyticsCategoryChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <!-- Priority Distribution Chart -->
+    <div class="col-lg-5">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Priority Distribution</h6>
+                <span class="badge bg-secondary-subtle text-secondary">Urgency Matrix</span>
+            </div>
+            <div style="height: 240px; position: relative;" class="mb-3">
+                <canvas id="analyticsPriorityChart"></canvas>
+            </div>
+            <div class="border-top pt-3 small text-secondary">
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Pending Tasks:</span>
+                    <strong class="text-body">{{ pending_tasks }}</strong>
+                </div>
+                <div class="d-flex justify-content-between mb-1">
+                    <span>Completed Tasks:</span>
+                    <strong class="text-success">{{ completed_tasks }}</strong>
+                </div>
+                <div class="d-flex justify-content-between">
+                    <span>Overdue Tasks:</span>
+                    <strong class="text-danger">{{ overdue_tasks }}</strong>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    const catData = {{ category_data | tojson }};
+    const prioData = {{ priority_data | tojson }};
+
+    document.addEventListener('DOMContentLoaded', () => {
+        // Analytics Category Bar Chart
+        const catCanvas = document.getElementById('analyticsCategoryChart');
+        if (catCanvas) {
+            new Chart(catCanvas, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(catData),
+                    datasets: [{
+                        label: 'Total Emails',
+                        data: Object.values(catData),
+                        backgroundColor: '#4f46e5',
+                        borderRadius: 6
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0 } },
+                        x: { ticks: { autoSkip: false, maxRotation: 45, minRotation: 20 } }
+                    }
+                }
+            });
+        }
+
+        // Analytics Priority Doughnut
+        const prioCanvas = document.getElementById('analyticsPriorityChart');
+        if (prioCanvas) {
+            new Chart(prioCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Critical', 'High', 'Medium', 'Low'],
+                    datasets: [{
+                        data: [
+                            prioData['Critical'] || 0,
+                            prioData['High'] || 0,
+                            prioData['Medium'] || 0,
+                            prioData['Low'] || 0
+                        ],
+                        backgroundColor: ['#ef4444', '#f97316', '#3b82f6', '#94a3b8'],
+                        borderWidth: 1
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12 } }
+                    }
+                }
+            });
+        }
+    });
+</script>
+{% endblock %}

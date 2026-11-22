@@ -1,0 +1,60 @@
+<div class="kanban-card">
+    <div class="d-flex justify-content-between align-items-start mb-2">
+        <span class="badge badge-priority-{{ t.priority|lower }}" style="font-size: 0.68rem;">
+            {{ t.priority }}
+        </span>
+        <div class="dropdown">
+            <button class="btn btn-sm btn-link text-secondary p-0" type="button" data-bs-toggle="dropdown" aria-expanded="false">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
+            <ul class="dropdown-menu dropdown-menu-end shadow-sm" style="font-size: 0.8rem;">
+                <li><h6 class="dropdown-header">Move Status</h6></li>
+                <li>
+                    <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                        <input type="hidden" name="status" value="Pending">
+                        <button type="submit" class="dropdown-item {% if t.status == 'Pending' %}active{% endif %}">Pending</button>
+                    </form>
+                </li>
+                <li>
+                    <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                        <input type="hidden" name="status" value="In Progress">
+                        <button type="submit" class="dropdown-item {% if t.status == 'In Progress' %}active{% endif %}">In Progress</button>
+                    </form>
+                </li>
+                <li>
+                    <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                        <input type="hidden" name="status" value="Completed">
+                        <button type="submit" class="dropdown-item {% if t.status == 'Completed' %}active{% endif %}">Completed</button>
+                    </form>
+                </li>
+                <li><hr class="dropdown-divider"></li>
+                <li>
+                    <form method="POST" action="{{ url_for('tasks.delete', task_id=t.id) }}" onsubmit="return confirm('Delete this task?');">
+                        <button type="submit" class="dropdown-item text-danger">Delete Task</button>
+                    </form>
+                </li>
+            </ul>
+        </div>
+    </div>
+
+    <h6 class="fw-semibold text-body mb-1" style="font-size: 0.88rem; line-height: 1.35;">
+        {{ t.title }}
+    </h6>
+
+    {% if t.description %}
+    <p class="text-secondary small mb-2 text-truncate" style="font-size: 0.78rem;">
+        {{ t.description }}
+    </p>
+    {% endif %}
+
+    <div class="d-flex justify-content-between align-items-center mt-2 pt-2 border-top" style="font-size: 0.74rem;">
+        <span class="badge bg-secondary-subtle text-secondary-emphasis rounded-pill" style="font-size: 0.68rem;">{{ t.category }}</span>
+        {% if t.due_date %}
+        <span class="{% if t.status == 'Overdue' %}text-danger fw-bold{% else %}text-secondary{% endif %}">
+            <i class="bi bi-calendar3"></i> {{ t.due_date.strftime('%b %d') }}
+        </span>
+        {% else %}
+        <span class="text-secondary">No due date</span>
+        {% endif %}
+    </div>
+</div>

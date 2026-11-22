@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block title %}Student Profile - Student AI{% endblock %}
+{% block header_title %}Student Profile & Academic Credentials{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Profile & Academic Info Form -->
+    <div class="col-lg-8">
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-person-circle text-primary"></i> Academic & Personal Information
+            </h5>
+
+            <form method="POST" action="{{ url_for('auth.profile') }}">
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Full Name</label>
+                        <input type="text" name="full_name" class="form-control" value="{{ current_user.full_name or '' }}" required>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Student Email</label>
+                        <input type="email" class="form-control" value="{{ current_user.email }}" disabled>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Institution / College</label>
+                        <input type="text" name="college_name" class="form-control" value="{{ profile.college_name or '' }}">
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Phone / Contact</label>
+                        <input type="text" name="phone" class="form-control" value="{{ profile.phone or '' }}" placeholder="+91 9876543210">
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-4">
+                        <label class="form-label small fw-semibold text-secondary">Degree</label>
+                        <input type="text" name="degree" class="form-control" value="{{ profile.degree or 'B.Tech' }}" required>
+                    </div>
+                    <div class="col-md-5">
+                        <label class="form-label small fw-semibold text-secondary">Branch / Specialization</label>
+                        <input type="text" name="branch" class="form-control" value="{{ profile.branch or 'Computer Science and Engineering' }}" required>
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label small fw-semibold text-secondary">Graduation Year</label>
+                        <input type="number" name="graduation_year" class="form-control" value="{{ profile.graduation_year or 2028 }}" required>
+                    </div>
+                </div>
+
+                <div class="row g-3 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Current Cumulative CGPA</label>
+                        <input type="number" step="0.01" min="0" max="10" name="cgpa" class="form-control" value="{{ profile.cgpa or 8.5 }}" required>
+                        <small class="text-secondary" style="font-size: 0.72rem;">Crucial for placement drive eligibility verification.</small>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Active Standing Backlogs</label>
+                        <input type="number" min="0" name="backlogs" class="form-control" value="{{ profile.backlogs or 0 }}" required>
+                    </div>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Technical Skills (Comma-separated)</label>
+                    <input type="text" name="skills" class="form-control" value="{{ profile.skills or 'Python, Machine Learning, SQL, Flask, Data Structures' }}">
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-semibold text-secondary">Short Bio / Academic Interests</label>
+                    <textarea name="bio" class="form-control" rows="2">{{ profile.bio or '' }}</textarea>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm px-4">Save Profile Changes</button>
+            </form>
+        </div>
+    </div>
+
+    <!-- Security & Password Change -->
+    <div class="col-lg-4">
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-shield-lock text-primary"></i> Change Password
+            </h5>
+
+            <form method="POST" action="{{ url_for('auth.change_password') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Current Password</label>
+                    <input type="password" name="current_password" class="form-control form-control-sm" required>
+                </div>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">New Password</label>
+                    <input type="password" name="new_password" class="form-control form-control-sm" minlength="6" required>
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-semibold text-secondary">Confirm New Password</label>
+                    <input type="password" name="confirm_password" class="form-control form-control-sm" minlength="6" required>
+                </div>
+
+                <button type="submit" class="btn btn-outline-primary btn-sm w-100">Update Password</button>
+            </form>
+
+            <hr class="my-4">
+
+            <div class="small text-secondary">
+                <span class="fw-semibold text-body d-block mb-1">Account Data Isolation:</span>
+                All your emails, AI summaries, tasks, and placement evaluations are strictly tied to your account and protected by user-level authorization checks.
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

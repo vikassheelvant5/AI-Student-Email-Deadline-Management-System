@@ -1,0 +1,131 @@
+{% extends "base.html" %}
+
+{% block title %}Reminders & Notifications - Student AI{% endblock %}
+{% block header_title %}Deadline Reminders & Notifications{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Left Column: Notification Feed -->
+    <div class="col-lg-8">
+        <div class="card p-3 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <div class="d-flex align-items-center gap-2">
+                    <h6 class="fw-bold mb-0">Notification History</h6>
+                    <span class="badge bg-secondary-subtle text-secondary">{{ notifications|length }}</span>
+                </div>
+                <div class="d-flex align-items-center gap-2">
+                    <a href="{{ url_for('reminders.index', filter='all') }}" class="btn btn-sm {% if filter_type != 'unread' %}btn-secondary{% else %}btn-outline-secondary{% endif %}">All</a>
+                    <a href="{{ url_for('reminders.index', filter='unread') }}" class="btn btn-sm {% if filter_type == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Unread</a>
+                    <form method="POST" action="{{ url_for('reminders.mark_all_read') }}" class="d-inline">
+                        <button type="submit" class="btn btn-sm btn-outline-primary">Mark All Read</button>
+                    </form>
+                </div>
+            </div>
+
+            {% if notifications %}
+            <div class="d-flex flex-column gap-2">
+                {% for n in notifications %}
+                <div class="p-3 rounded-3 border {% if not n.is_read %}bg-primary-subtle bg-opacity-10 border-primary-subtle{% else %}bg-body-tertiary{% endif %} d-flex justify-content-between align-items-start gap-3">
+                    <div class="d-flex align-items-start gap-3">
+                        <div class="p-2 rounded-circle bg-body shadow-sm">
+                            {% if n.notif_type == 'overdue' %}
+                                <i class="bi bi-exclamation-triangle-fill text-danger fs-5"></i>
+                            {% elif n.notif_type in ['1-day', 'same-day'] %}
+                                <i class="bi bi-alarm-fill text-warning fs-5"></i>
+                            {% else %}
+                                <i class="bi bi-bell-fill text-primary fs-5"></i>
+                            {% endif %}
+                        </div>
+                        <div>
+                            <h6 class="fw-semibold text-body mb-1" style="font-size: 0.92rem;">{{ n.title }}</h6>
+                            <p class="text-secondary small mb-1">{{ n.message }}</p>
+                            <small class="text-secondary" style="font-size: 0.72rem;"><i class="bi bi-clock"></i> {{ n.sent_at.strftime('%b %d, %Y %I:%M %p') }}</small>
+                        </div>
+                    </div>
+
+                    {% if not n.is_read %}
+                    <button class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;" onclick="markSingleRead({{ n.id }}, this)">
+                        Mark Read
+                    </button>
+                    {% endif %}
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <div class="text-center py-5">
+                <i class="bi bi-bell-slash text-secondary display-5 mb-2 d-block"></i>
+                <h6 class="fw-semibold">No notifications yet</h6>
+                <p class="text-secondary small mb-0">Our background scheduler will automatically alert you when task deadlines approach (7-day, 3-day, 1-day, same-day).</p>
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Right Column: Automated Reminder Settings -->
+    <div class="col-lg-4" id="settings">
+        <div class="card p-3">
+            <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-sliders text-primary"></i> Reminder Preferences
+            </h6>
+            <form method="POST" action="{{ url_for('reminders.update_settings') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Active Alert Triggers</label>
+                    {% set days = settings.get_reminder_days_list() %}
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_days" value="7" id="check7" {% if 7 in days %}checked{% endif %}>
+                        <label class="form-check-label small" for="check7">7 Days Before Deadline</label>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_days" value="3" id="check3" {% if 3 in days %}checked{% endif %}>
+                        <label class="form-check-label small" for="check3">3 Days Before Deadline</label>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_days" value="1" id="check1" {% if 1 in days %}checked{% endif %}>
+                        <label class="form-check-label small" for="check1">1 Day Before Deadline (24h Alert)</label>
+                    </div>
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_days" value="0" id="check0" {% if 0 in days %}checked{% endif %}>
+                        <label class="form-check-label small" for="check0">Same-Day Final Reminder (12h Alert)</label>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Notification Channels</label>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="browser_notifications" id="switchBrowser" {% if settings.browser_notifications %}checked{% endif %}>
+                        <label class="form-check-label small" for="switchBrowser">In-App Alerts</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="email_notifications" id="switchEmail" {% if settings.email_notifications %}checked{% endif %}>
+                        <label class="form-check-label small" for="switchEmail">SMTP Email Notifications</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="auto_extract_tasks" id="switchAutoTask" {% if settings.auto_extract_tasks %}checked{% endif %}>
+                        <label class="form-check-label small" for="switchAutoTask">Auto-create tasks from new emails</label>
+                    </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm w-100">Save Preferences</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+    async function markSingleRead(notifId, btn) {
+        try {
+            const res = await fetch(`/reminders/mark-read/${notifId}`, { method: 'POST' });
+            if (res.ok) {
+                btn.closest('.border').classList.remove('bg-primary-subtle', 'border-primary-subtle');
+                btn.remove();
+            }
+        } catch (e) {
+            console.error('Failed to mark read', e);
+        }
+    }
+</script>
+{% endblock %}
