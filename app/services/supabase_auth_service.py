@@ -4,18 +4,31 @@ Strictly handles user identity authentication (separate from Gmail mailbox OAuth
 """
 
 import logging
+import os
 import re
 import secrets
 
 import jwt
+from dotenv import dotenv_values
 from flask import current_app, has_request_context, session
 from sqlalchemy import func
 from supabase import ClientOptions, create_client
 from supabase_auth import SyncSupportedStorage
 
+from app.config import ENV_FILE
 from app.models import User, UserProfile, UserSettings, db
 
 logger = logging.getLogger(__name__)
+
+_PLACEHOLDER_MARKERS = (
+    "your-project-ref",
+    "your_supabase",
+    "your-supabase",
+    "publishable_key",
+    "anon_key",
+    "<your",
+    "replace_with",
+)
 
 
 class FlaskSessionStorage(SyncSupportedStorage):
@@ -53,25 +66,71 @@ class SupabaseAuthService:
     """Service layer managing Supabase Auth Sign-In with Google and local user mapping."""
 
     @staticmethod
-    def is_configured() -> bool:
-        """Returns True when valid Supabase URL and Anon Key are configured."""
-        url = (current_app.config.get("SUPABASE_URL") or "").strip()
-        key = (current_app.config.get("SUPABASE_ANON_KEY") or "").strip()
-        if not url or not key:
-            return False
-        if "your-project-ref" in url or "your_supabase_anon_key" in key:
-            return False
-        return url.startswith(("http://", "https://"))
+    def _refresh_runtime_env():
+        """Synchronizes latest .env Supabase settings into active config outside testing."""
+        if current_app.config.get("TESTING"):
+            return
+        if not os.path.exists(ENV_FILE):
+            return
+        env_vals = dotenv_values(ENV_FILE)
+        for key in (
+            "SUPABASE_URL",
+            "SUPABASE_ANON_KEY",
+            "SUPABASE_JWT_SECRET",
+            "SUPABASE_REDIRECT_URI",
+        ):
+            if key in env_vals:
+                val = (env_vals.get(key) or "").strip()
+                if key == "SUPABASE_URL":
+                    val = val.rstrip("/")
+                current_app.config[key] = val
 
-    @staticmethod
-    def create_supabase_client(storage=None):
-        """Creates a configured Supabase sync client using PKCE flow and Flask session storage."""
+    @classmethod
+    def get_configuration_status(cls) -> tuple[bool, str]:
+        """Returns (is_ready, diagnostic_reason) for Supabase Auth credentials."""
+        cls._refresh_runtime_env()
         url = (current_app.config.get("SUPABASE_URL") or "").strip()
         key = (current_app.config.get("SUPABASE_ANON_KEY") or "").strip()
-        if not url or not key:
-            raise ValueError(
-                "Supabase Auth is not configured. Set SUPABASE_URL and SUPABASE_ANON_KEY in .env."
+
+        if not url:
+            return False, "SUPABASE_URL is empty or missing in .env."
+        if not url.startswith(("http://", "https://")):
+            return False, f"SUPABASE_URL '{url}' must start with https:// or http://."
+        url_lower = url.lower()
+        if any(marker in url_lower for marker in _PLACEHOLDER_MARKERS):
+            return False, "SUPABASE_URL in .env still contains a placeholder value."
+
+        if not key:
+            return False, "SUPABASE_ANON_KEY is empty or missing in .env."
+        key_lower = key.lower()
+        if any(marker in key_lower for marker in _PLACEHOLDER_MARKERS):
+            return (
+                False,
+                (
+                    f"SUPABASE_ANON_KEY in .env is still set to placeholder '{key}'. "
+                    "Replace it with your real Publishable or anon public key from "
+                    "Supabase Dashboard -> Project Settings -> API."
+                ),
             )
+
+        return True, "Configured"
+
+    @classmethod
+    def is_configured(cls) -> bool:
+        """Returns True when valid non-placeholder Supabase URL and Anon Key are loaded."""
+        ready, _ = cls.get_configuration_status()
+        return ready
+
+    @classmethod
+    def create_supabase_client(cls, storage=None):
+        """Creates a configured Supabase sync client using PKCE flow and Flask session storage."""
+        ready, reason = cls.get_configuration_status()
+        if not ready:
+            logger.error("Supabase client initialization blocked: %s", reason)
+            raise ValueError(reason)
+
+        url = (current_app.config.get("SUPABASE_URL") or "").strip()
+        key = (current_app.config.get("SUPABASE_ANON_KEY") or "").strip()
 
         storage_adapter = storage or FlaskSessionStorage()
         options = ClientOptions(
@@ -80,14 +139,17 @@ class SupabaseAuthService:
             auto_refresh_token=False,
             persist_session=True,
         )
-        return create_client(url, key, options=options)
+        try:
+            return create_client(url, key, options=options)
+        except Exception as err:
+            logger.exception("Supabase create_client() failed for URL=%s", url)
+            raise ValueError(f"Failed to initialize Supabase client: {err}") from err
 
     @classmethod
     def get_google_signin_url(cls, redirect_to: str, storage=None) -> str:
         """
         Generates Supabase OAuth URL for 'Sign in with Google' (identity only).
-        Note: Never requests Gmail mailbox scopes here; those belong exclusively
-        to the separate Google OAuth Gmail authorization flow.
+        Passes prompt=select_account so Google always shows the account chooser.
         """
         client = cls.create_supabase_client(storage=storage)
         response = client.auth.sign_in_with_oauth(
@@ -95,18 +157,41 @@ class SupabaseAuthService:
                 "provider": "google",
                 "options": {
                     "redirect_to": redirect_to,
+                    "query_params": {
+                        "prompt": "select_account",
+                    },
                 },
             }
         )
-        if not response or not getattr(response, "url", None):
+        oauth_url = getattr(response, "url", None) if response else None
+        if not oauth_url:
+            logger.error("Supabase sign_in_with_oauth returned empty URL (redirect_to=%s)", redirect_to)
             raise ValueError("Supabase did not return an OAuth authorization URL.")
-        return response.url
+        logger.info("Generated Supabase Google OAuth redirect URL (redirect_to=%s)", redirect_to)
+        return oauth_url
 
     @classmethod
     def exchange_code_for_user(cls, auth_code: str, storage=None) -> dict:
         """Exchanges Supabase PKCE auth_code for a verified user session."""
         client = cls.create_supabase_client(storage=storage)
-        auth_response = client.auth.exchange_code_for_session({"auth_code": auth_code})
+        verifier_key = f"{client.auth._storage_key}-code-verifier"
+        if has_request_context() and not client.auth._storage.get_item(verifier_key):
+            logger.warning(
+                "Supabase PKCE code_verifier missing in Flask session on callback "
+                "(check host consistency between 127.0.0.1 and localhost, and ensure session cookies are intact)."
+            )
+
+        try:
+            auth_response = client.auth.exchange_code_for_session({"auth_code": auth_code})
+        except Exception as err:
+            logger.exception("Supabase PKCE exchange_code_for_session failed")
+            err_msg = str(err)
+            if "Invalid API key" in err_msg or "401" in err_msg:
+                raise ValueError(
+                    "Supabase rejected SUPABASE_ANON_KEY with 'Invalid API key'. "
+                    "Verify the anon/publishable key in .env."
+                ) from err
+            raise ValueError(f"Supabase PKCE session exchange failed: {err}") from err
         sb_user = getattr(auth_response, "user", None)
         sb_session = getattr(auth_response, "session", None)
 

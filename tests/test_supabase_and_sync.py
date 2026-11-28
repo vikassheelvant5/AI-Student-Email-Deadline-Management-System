@@ -132,6 +132,16 @@ class SupabaseAndFullSyncTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIn(b"Supabase", res.data)
 
+        # Placeholder key detection (e.g. YOUR_SUPABASE_PUBLISHABLE_KEY)
+        self.app.config["SUPABASE_URL"] = "https://lczbmjjxkqctidcddbbv.supabase.co"
+        self.app.config["SUPABASE_ANON_KEY"] = "YOUR_SUPABASE_PUBLISHABLE_KEY"
+        ready, reason = SupabaseAuthService.get_configuration_status()
+        self.assertFalse(ready)
+        self.assertIn("YOUR_SUPABASE_PUBLISHABLE_KEY", reason)
+        res_ph = self.client.get("/auth/supabase/google")
+        self.assertEqual(res_ph.status_code, 200)
+        self.assertIn(b"YOUR_SUPABASE_PUBLISHABLE_KEY", res_ph.data)
+
     @patch("app.services.supabase_auth_service.create_client")
     def test_supabase_google_login_pkce_separates_permissions(self, mock_create_client):
         self.app.config["SUPABASE_URL"] = "https://xyzcompany.supabase.co"
@@ -140,7 +150,7 @@ class SupabaseAndFullSyncTestCase(unittest.TestCase):
         mock_sb = MagicMock()
         mock_sb.auth.sign_in_with_oauth.return_value = SimpleNamespace(
             provider="google",
-            url="https://xyzcompany.supabase.co/auth/v1/authorize?provider=google&code_challenge=abc",
+            url="https://xyzcompany.supabase.co/auth/v1/authorize?provider=google&prompt=select_account&code_challenge=abc",
         )
         mock_sb.auth.exchange_code_for_session.return_value = SimpleNamespace(
             user=SimpleNamespace(
@@ -162,11 +172,15 @@ class SupabaseAndFullSyncTestCase(unittest.TestCase):
         res = self.client.get("/auth/supabase/google", follow_redirects=False)
         self.assertEqual(res.status_code, 302)
         self.assertIn("authorize?provider=google", res.location)
+        self.assertIn("prompt=select_account", res.location)
 
-        # Verify Supabase OAuth did NOT request Gmail mailbox scope
+        # Verify Supabase OAuth forces account selection and does NOT request Gmail mailbox scope
         oauth_call_args = mock_sb.auth.sign_in_with_oauth.call_args[0][0]
         self.assertEqual(oauth_call_args["provider"], "google")
         self.assertNotIn("scopes", oauth_call_args.get("options", {}))
+        self.assertEqual(
+            oauth_call_args["options"]["query_params"]["prompt"], "select_account"
+        )
 
         # 2. Complete PKCE callback
         cb_res = self.client.get(

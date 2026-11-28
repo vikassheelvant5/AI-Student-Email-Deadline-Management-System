@@ -135,10 +135,12 @@ def supabase_setup_guide():
         current_app.config.get("SUPABASE_REDIRECT_URI")
         or url_for("auth.supabase_callback", _external=True)
     )
+    ready, reason = SupabaseAuthService.get_configuration_status()
     return render_template(
         "auth/supabase_setup_guide.html",
         callback_url=callback_url,
-        supabase_configured=SupabaseAuthService.is_configured(),
+        supabase_configured=ready,
+        config_reason=None if ready else reason,
     )
 
 
@@ -148,22 +150,26 @@ def supabase_google_login():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
 
-    if not SupabaseAuthService.is_configured():
+    ready, reason = SupabaseAuthService.get_configuration_status()
+    callback_url = (
+        current_app.config.get("SUPABASE_REDIRECT_URI")
+        or url_for("auth.supabase_callback", _external=True)
+    )
+    if not ready:
+        logger.warning("Redirecting /auth/supabase/google to setup guide: %s", reason)
         return render_template(
             "auth/supabase_setup_guide.html",
-            callback_url=url_for("auth.supabase_callback", _external=True),
+            callback_url=callback_url,
             supabase_configured=False,
+            config_reason=reason,
         )
 
     try:
-        redirect_to = (
-            current_app.config.get("SUPABASE_REDIRECT_URI")
-            or url_for("auth.supabase_callback", _external=True)
-        )
-        oauth_url = SupabaseAuthService.get_google_signin_url(redirect_to=redirect_to)
+        oauth_url = SupabaseAuthService.get_google_signin_url(redirect_to=callback_url)
+        logger.info("Redirecting user to Supabase Google OAuth screen (callback=%s)", callback_url)
         return redirect(oauth_url)
     except Exception as err:
-        logger.error("Failed to initiate Supabase Google Auth: %s", err)
+        logger.exception("Failed to initiate Supabase Google Auth (callback=%s)", callback_url)
         flash(f"Could not start Google Sign-In via Supabase: {err}", "danger")
         return redirect(url_for("auth.login"))
 
@@ -173,6 +179,7 @@ def supabase_callback():
     """Handles Supabase Auth OAuth callback (?code=... PKCE or #access_token=... fallback)."""
     error = request.args.get("error_description") or request.args.get("error")
     if error:
+        logger.warning("Supabase OAuth callback returned error: %s", error)
         SupabaseAuthService.clear_session_artifacts()
         flash(f"Google sign-in was cancelled or denied: {error}", "warning")
         return redirect(url_for("auth.login"))
@@ -184,6 +191,7 @@ def supabase_callback():
             user = SupabaseAuthService.find_or_create_local_user(sb_user_info)
             SupabaseAuthService.clear_session_artifacts()
             login_user(user, remember=True)
+            logger.info("Supabase Google sign-in completed for user_id=%s (%s)", user.id, user.email)
 
             has_gmail = bool(
                 GmailConnection.query.filter_by(user_id=user.id).first()
@@ -201,10 +209,11 @@ def supabase_callback():
             return redirect(url_for("dashboard.index"))
         except Exception as err:
             SupabaseAuthService.clear_session_artifacts()
-            logger.error("Supabase PKCE callback failed: %s", err)
+            logger.exception("Supabase PKCE callback failed")
             flash(f"Failed to complete Google sign-in via Supabase: {err}", "danger")
             return redirect(url_for("auth.login"))
 
+    logger.info("Supabase callback invoked without query 'code'; rendering fragment handler.")
     # Implicit grant fragment fallback (#access_token=...) if Supabase returns hash fragment
     return render_template(
         "auth/supabase_callback.html",

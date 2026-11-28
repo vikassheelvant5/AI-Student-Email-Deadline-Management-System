@@ -3,10 +3,14 @@ from datetime import timedelta
 
 from dotenv import load_dotenv
 
-# Load environment variables from .env if present
-load_dotenv()
-
 BASE_DIR = os.path.abspath(os.path.dirname(os.path.dirname(__file__)))
+ENV_FILE = os.path.join(BASE_DIR, ".env")
+
+# Load environment variables deterministically from project .env
+if os.path.exists(ENV_FILE):
+    load_dotenv(dotenv_path=ENV_FILE, override=True)
+else:
+    load_dotenv()
 
 
 class Config:
