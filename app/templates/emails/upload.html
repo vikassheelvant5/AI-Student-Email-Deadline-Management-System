@@ -144,10 +144,16 @@
                                     <a href="{{ url_for('gmail.inbox') }}" class="btn btn-primary d-flex align-items-center gap-2">
                                         <i class="bi bi-inbox-fill"></i> Open Gmail Inbox
                                     </a>
-                                    <form action="{{ url_for('gmail.quick_sync') }}" method="POST" class="d-inline">
-                                        <input type="hidden" name="limit" value="10">
+                                    <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="sync_mode" value="full">
                                         <button type="submit" class="btn btn-outline-primary d-flex align-items-center gap-1">
-                                            <i class="bi bi-arrow-repeat"></i> Quick Sync (10)
+                                            <i class="bi bi-cloud-download-fill"></i> Full Sync (All Mail)
+                                        </button>
+                                    </form>
+                                    <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="sync_mode" value="incremental">
+                                        <button type="submit" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+                                            <i class="bi bi-lightning-charge-fill"></i> Incremental Sync
                                         </button>
                                     </form>
                                     <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm" onclick="return confirm('Disconnect Gmail?');">

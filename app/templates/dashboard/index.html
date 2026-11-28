@@ -14,20 +14,20 @@
                 </div>
                 <div>
                     {% if gmail_connected %}
-                    <div class="d-flex align-items-center gap-2 mb-1">
-                        <h6 class="fw-bold mb-0 text-body">Gmail Inbox Connected</h6>
-                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i> Active</span>
+                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                        <h6 class="fw-bold mb-0 text-body">Gmail Mailbox Authorized</h6>
+                        <span class="badge bg-success-subtle text-success rounded-pill px-2 py-1"><i class="bi bi-check-circle-fill me-1"></i> Read-Only Active</span>
                     </div>
                     <p class="text-secondary small mb-0">
-                        Synchronized with <strong class="text-body">{{ gmail_email }}</strong> via official Google OAuth 2.0 (read-only).
+                        Syncing <strong class="text-body">{{ gmail_email }}</strong> across Inbox, Sent, Archived &amp; labels via encrypted OAuth 2.0 tokens.
                     </p>
                     {% else %}
-                    <div class="d-flex align-items-center gap-2 mb-1">
+                    <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
                         <h6 class="fw-bold mb-0 text-body">Connect Real Gmail Account</h6>
-                        <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1">Official OAuth 2.0</span>
+                        <span class="badge bg-primary-subtle text-primary rounded-pill px-2 py-1">Separate Gmail API Permission</span>
                     </div>
                     <p class="text-secondary small mb-0">
-                        Authorize your university or personal Gmail to sync professor emails, assignments, and deadlines. Zero passwords required.
+                        Authorize read-only access (<code>gmail.readonly</code>) to import ALL existing emails across Inbox, Sent &amp; Archived. Separate from your app login.
                     </p>
                     {% endif %}
                 </div>
@@ -35,15 +35,21 @@
             <div class="d-flex align-items-center gap-2 flex-wrap flex-shrink-0">
                 {% if gmail_connected %}
                 <a href="{{ url_for('gmail.inbox') }}" class="btn btn-primary btn-sm d-flex align-items-center gap-1 shadow-sm">
-                    <i class="bi bi-inbox-fill"></i> Browse Gmail Inbox
+                    <i class="bi bi-inbox-fill"></i> Browse Gmail
                 </a>
-                <form action="{{ url_for('gmail.quick_sync') }}" method="POST" class="d-inline">
-                    <input type="hidden" name="limit" value="10">
-                    <button type="submit" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1">
-                        <i class="bi bi-arrow-repeat"></i> Quick Sync (10)
+                <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="sync_mode" value="full">
+                    <button type="submit" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1" title="Import all existing emails across all folders & pages">
+                        <i class="bi bi-cloud-download-fill"></i> Full Sync
                     </button>
                 </form>
-                <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1" onclick="return confirm('Disconnect your Gmail account? Any already imported emails and tasks will remain in your system.');">
+                <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="sync_mode" value="incremental">
+                    <button type="submit" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
+                        <i class="bi bi-lightning-charge-fill"></i> Incremental
+                    </button>
+                </form>
+                <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1" onclick="return confirm('Disconnect your Gmail mailbox? Your login session and imported emails remain safe.');">
                     <i class="bi bi-link-45deg"></i> Disconnect
                 </a>
                 {% else %}
@@ -56,6 +62,32 @@
                 {% endif %}
             </div>
         </div>
+
+        {% if gmail_connected and active_sync_job and active_sync_job.status in ['running', 'pending', 'paused', 'failed'] %}
+        <div class="mt-3 pt-3 border-top d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2" id="dashSyncStatusBox">
+            <div class="small">
+                <span class="badge {% if active_sync_job.status in ['running', 'pending'] %}bg-primary{% elif active_sync_job.status == 'paused' %}bg-warning text-dark{% else %}bg-danger{% endif %} me-1" id="dashSyncBadge">{{ active_sync_job.status|upper }}</span>
+                <span class="text-secondary" id="dashSyncStats">
+                    Pages: <strong>{{ active_sync_job.pages_processed }}</strong> &bull;
+                    Scanned: <strong>{{ active_sync_job.fetched_count }}</strong> &bull;
+                    Imported: <strong class="text-success">{{ active_sync_job.imported_count }}</strong> &bull;
+                    Skipped duplicates: <strong>{{ active_sync_job.skipped_count }}</strong> &bull;
+                    Tasks: <strong>{{ active_sync_job.tasks_created }}</strong>
+                </span>
+            </div>
+            <div class="d-flex gap-2">
+                {% if active_sync_job.status in ['running', 'pending'] %}
+                <form action="{{ url_for('gmail.sync_pause') }}" method="POST" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-outline-warning">Pause</button>
+                </form>
+                {% elif active_sync_job.status in ['paused', 'failed'] %}
+                <form action="{{ url_for('gmail.sync_resume') }}" method="POST" class="d-inline">
+                    <button type="submit" class="btn btn-sm btn-success">Resume Import</button>
+                </form>
+                {% endif %}
+            </div>
+        </div>
+        {% endif %}
     </div>
 </div>
 
@@ -388,6 +420,29 @@
                     plugins: { legend: { display: false } }
                 }
             });
+        }
+
+        // Poll background Gmail sync progress if active
+        const dashSyncBadge = document.getElementById('dashSyncBadge');
+        if (dashSyncBadge && ['RUNNING', 'PENDING'].includes(dashSyncBadge.textContent.trim())) {
+            const pollDashSync = async () => {
+                try {
+                    const res = await fetch('{{ url_for("gmail.sync_status") }}');
+                    if (!res.ok) return;
+                    const data = await res.json();
+                    if (!data.job) return;
+                    const j = data.job;
+                    dashSyncBadge.textContent = j.status.toUpperCase();
+                    document.getElementById('dashSyncStats').innerHTML =
+                        `Pages: <strong>${j.pages_processed}</strong> &bull; Scanned: <strong>${j.fetched_count}</strong> &bull; Imported: <strong class="text-success">${j.imported_count}</strong> &bull; Skipped duplicates: <strong>${j.skipped_count}</strong> &bull; Tasks: <strong>${j.tasks_created}</strong>`;
+                    if (j.status === 'running' || j.status === 'pending') {
+                        setTimeout(pollDashSync, 2500);
+                    } else if (j.status === 'completed') {
+                        setTimeout(() => window.location.reload(), 1200);
+                    }
+                } catch (e) {}
+            };
+            setTimeout(pollDashSync, 2000);
         }
     });
 </script>

@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Completing Sign In - Student AI{% endblock %}
+
+{% block auth_content %}
+<div class="row justify-content-center">
+    <div class="col-md-5">
+        <div class="card border-0 shadow-lg p-4 p-md-5 text-center bg-body rounded-4">
+            <div class="spinner-border text-primary mx-auto mb-3" role="status" id="authSpinner">
+                <span class="visually-hidden">Verifying...</span>
+            </div>
+            <h5 class="fw-bold mb-2" id="authStatusTitle">Completing Google Sign-In...</h5>
+            <p class="text-secondary small mb-3" id="authStatusMsg">
+                Validating your Supabase authentication token securely.
+            </p>
+            <a href="{{ login_url }}" class="btn btn-outline-secondary btn-sm d-none" id="backToLoginBtn">
+                Back to Login
+            </a>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', async function () {
+    const hash = window.location.hash ? window.location.hash.substring(1) : '';
+    const params = new URLSearchParams(hash);
+    const accessToken = params.get('access_token');
+    const errorMsg = params.get('error_description') || params.get('error');
+
+    const titleEl = document.getElementById('authStatusTitle');
+    const msgEl = document.getElementById('authStatusMsg');
+    const spinner = document.getElementById('authSpinner');
+    const backBtn = document.getElementById('backToLoginBtn');
+
+    if (errorMsg) {
+        spinner.classList.add('d-none');
+        titleEl.textContent = 'Sign-In Cancelled';
+        msgEl.textContent = errorMsg;
+        backBtn.classList.remove('d-none');
+        return;
+    }
+
+    if (!accessToken) {
+        spinner.classList.add('d-none');
+        titleEl.textContent = 'Missing Authorization Code';
+        msgEl.textContent = 'No authentication code or token was received from Supabase.';
+        backBtn.classList.remove('d-none');
+        return;
+    }
+
+    try {
+        const res = await fetch('{{ verify_url }}', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ access_token: accessToken }),
+        });
+        const data = await res.json();
+        if (res.ok && data.status === 'ok') {
+            window.location.replace(data.redirect);
+        } else {
+            throw new Error(data.message || 'Verification failed.');
+        }
+    } catch (err) {
+        spinner.classList.add('d-none');
+        titleEl.textContent = 'Authentication Error';
+        msgEl.textContent = err.message;
+        backBtn.classList.remove('d-none');
+    }
+});
+</script>
+{% endblock %}

@@ -1,7 +1,21 @@
-from flask import Blueprint, flash, redirect, render_template, request, url_for
+import logging
+
+from flask import (
+    Blueprint,
+    current_app,
+    flash,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    url_for,
+)
 from flask_login import current_user, login_required, login_user, logout_user
 
-from app.models import User, UserProfile, UserSettings, db
+from app.models import GmailConnection, User, UserProfile, UserSettings, db
+from app.services.supabase_auth_service import SupabaseAuthService
+
+logger = logging.getLogger(__name__)
 
 auth_bp = Blueprint("auth", __name__)
 
@@ -10,6 +24,8 @@ auth_bp = Blueprint("auth", __name__)
 def register():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
+
+    supabase_configured = SupabaseAuthService.is_configured()
 
     if request.method == "POST":
         username = request.form.get("username", "").strip()
@@ -21,25 +37,38 @@ def register():
         # Validation
         if not username or not email or not password:
             flash("All required fields must be filled.", "danger")
-            return render_template("auth/register.html")
+            return render_template(
+                "auth/register.html", supabase_configured=supabase_configured
+            )
 
         if password != confirm_password:
             flash("Passwords do not match.", "danger")
-            return render_template("auth/register.html")
+            return render_template(
+                "auth/register.html", supabase_configured=supabase_configured
+            )
 
         if len(password) < 6:
             flash("Password must be at least 6 characters long.", "danger")
-            return render_template("auth/register.html")
+            return render_template(
+                "auth/register.html", supabase_configured=supabase_configured
+            )
 
         existing_user = User.query.filter(
             (User.username == username) | (User.email == email)
         ).first()
         if existing_user:
             flash("Username or email is already registered.", "warning")
-            return render_template("auth/register.html")
+            return render_template(
+                "auth/register.html", supabase_configured=supabase_configured
+            )
 
         # Create user
-        user = User(username=username, email=email, full_name=full_name or username)
+        user = User(
+            username=username,
+            email=email,
+            full_name=full_name or username,
+            auth_provider="local",
+        )
         user.set_password(password)
         db.session.add(user)
         db.session.flush()
@@ -58,13 +87,17 @@ def register():
         )
         return redirect(url_for("dashboard.index"))
 
-    return render_template("auth/register.html")
+    return render_template(
+        "auth/register.html", supabase_configured=supabase_configured
+    )
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
 def login():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
+
+    supabase_configured = SupabaseAuthService.is_configured()
 
     if request.method == "POST":
         login_id = request.form.get("login_id", "").strip()
@@ -73,7 +106,9 @@ def login():
 
         if not login_id or not password:
             flash("Please enter your username/email and password.", "warning")
-            return render_template("auth/login.html")
+            return render_template(
+                "auth/login.html", supabase_configured=supabase_configured
+            )
 
         user = User.query.filter(
             (User.username == login_id) | (User.email == login_id.lower())
@@ -87,12 +122,120 @@ def login():
         else:
             flash("Invalid username or password. Please try again.", "danger")
 
-    return render_template("auth/login.html")
+    return render_template("auth/login.html", supabase_configured=supabase_configured)
+
+
+# ---------------------------------------------------------------------
+# Supabase Auth: Sign in with Google (Identity Only — Separate from Gmail)
+# ---------------------------------------------------------------------
+@auth_bp.route("/auth/supabase/setup-guide")
+def supabase_setup_guide():
+    """Displays configuration instructions for Supabase Sign in with Google."""
+    callback_url = (
+        current_app.config.get("SUPABASE_REDIRECT_URI")
+        or url_for("auth.supabase_callback", _external=True)
+    )
+    return render_template(
+        "auth/supabase_setup_guide.html",
+        callback_url=callback_url,
+        supabase_configured=SupabaseAuthService.is_configured(),
+    )
+
+
+@auth_bp.route("/auth/supabase/google")
+def supabase_google_login():
+    """Initiates Sign in with Google via Supabase Auth PKCE flow (identity only)."""
+    if current_user.is_authenticated:
+        return redirect(url_for("dashboard.index"))
+
+    if not SupabaseAuthService.is_configured():
+        return render_template(
+            "auth/supabase_setup_guide.html",
+            callback_url=url_for("auth.supabase_callback", _external=True),
+            supabase_configured=False,
+        )
+
+    try:
+        redirect_to = (
+            current_app.config.get("SUPABASE_REDIRECT_URI")
+            or url_for("auth.supabase_callback", _external=True)
+        )
+        oauth_url = SupabaseAuthService.get_google_signin_url(redirect_to=redirect_to)
+        return redirect(oauth_url)
+    except Exception as err:
+        logger.error("Failed to initiate Supabase Google Auth: %s", err)
+        flash(f"Could not start Google Sign-In via Supabase: {err}", "danger")
+        return redirect(url_for("auth.login"))
+
+
+@auth_bp.route("/auth/supabase/callback")
+def supabase_callback():
+    """Handles Supabase Auth OAuth callback (?code=... PKCE or #access_token=... fallback)."""
+    error = request.args.get("error_description") or request.args.get("error")
+    if error:
+        SupabaseAuthService.clear_session_artifacts()
+        flash(f"Google sign-in was cancelled or denied: {error}", "warning")
+        return redirect(url_for("auth.login"))
+
+    auth_code = request.args.get("code", "").strip()
+    if auth_code:
+        try:
+            sb_user_info = SupabaseAuthService.exchange_code_for_user(auth_code)
+            user = SupabaseAuthService.find_or_create_local_user(sb_user_info)
+            SupabaseAuthService.clear_session_artifacts()
+            login_user(user, remember=True)
+
+            has_gmail = bool(
+                GmailConnection.query.filter_by(user_id=user.id).first()
+            )
+            if has_gmail:
+                flash(
+                    f"Signed in with Google ({user.email}). Welcome back!",
+                    "success",
+                )
+            else:
+                flash(
+                    f"Signed in with Google ({user.email})! To sync emails, separately click 'Connect Gmail Account' to grant read-only mailbox permission.",
+                    "success",
+                )
+            return redirect(url_for("dashboard.index"))
+        except Exception as err:
+            SupabaseAuthService.clear_session_artifacts()
+            logger.error("Supabase PKCE callback failed: %s", err)
+            flash(f"Failed to complete Google sign-in via Supabase: {err}", "danger")
+            return redirect(url_for("auth.login"))
+
+    # Implicit grant fragment fallback (#access_token=...) if Supabase returns hash fragment
+    return render_template(
+        "auth/supabase_callback.html",
+        verify_url=url_for("auth.supabase_session_verify"),
+        login_url=url_for("auth.login"),
+    )
+
+
+@auth_bp.route("/auth/supabase/session", methods=["POST"])
+def supabase_session_verify():
+    """Verifies implicit-flow Supabase access_token submitted from hash fragment callback."""
+    payload = request.get_json(silent=True) or {}
+    access_token = (payload.get("access_token") or "").strip()
+    if not access_token:
+        return jsonify({"status": "error", "message": "Missing access token."}), 400
+
+    try:
+        sb_user_info = SupabaseAuthService.verify_access_token(access_token)
+        user = SupabaseAuthService.find_or_create_local_user(sb_user_info)
+        SupabaseAuthService.clear_session_artifacts()
+        login_user(user, remember=True)
+        return jsonify({"status": "ok", "redirect": url_for("dashboard.index")})
+    except Exception as err:
+        logger.error("Supabase token verification failed: %s", err)
+        return jsonify({"status": "error", "message": str(err)}), 401
 
 
 @auth_bp.route("/logout")
 @login_required
 def logout():
+    SupabaseAuthService.clear_session_artifacts()
     logout_user()
     flash("You have been logged out safely.", "info")
     return redirect(url_for("auth.login"))
@@ -101,19 +244,10 @@ def logout():
 @auth_bp.route("/forgot-password", methods=["GET", "POST"])
 def forgot_password():
     if request.method == "POST":
-        email = request.form.get("email", "").strip().lower()
-        user = User.query.filter_by(email=email).first()
-        if user:
-            # Demonstration password reset workflow
-            flash(
-                "If an account exists with that email, a password reset link has been dispatched to your inbox.",
-                "info",
-            )
-        else:
-            flash(
-                "If an account exists with that email, a password reset link has been dispatched to your inbox.",
-                "info",
-            )
+        flash(
+            "If an account exists with that email, a password reset link has been dispatched to your inbox.",
+            "info",
+        )
         return redirect(url_for("auth.login"))
     return render_template("auth/forgot_password.html")
 
@@ -162,7 +296,11 @@ def profile():
         flash("Profile details updated successfully.", "success")
         return redirect(url_for("auth.profile"))
 
-    return render_template("profile/index.html", profile=profile)
+    return render_template(
+        "profile/index.html",
+        profile=profile,
+        gmail_conn=current_user.gmail_connection,
+    )
 
 
 @auth_bp.route("/change-password", methods=["POST"])
@@ -172,7 +310,8 @@ def change_password():
     new_pw = request.form.get("new_password", "")
     confirm_pw = request.form.get("confirm_password", "")
 
-    if not current_user.check_password(current_pw):
+    requires_current = (current_user.auth_provider or "local") != "supabase_google"
+    if requires_current and not current_user.check_password(current_pw):
         flash("Current password is incorrect.", "danger")
         return redirect(url_for("auth.profile"))
 
@@ -185,6 +324,8 @@ def change_password():
         return redirect(url_for("auth.profile"))
 
     current_user.set_password(new_pw)
+    if current_user.auth_provider == "supabase_google":
+        current_user.auth_provider = "both"
     db.session.commit()
     flash("Password updated successfully.", "success")
     return redirect(url_for("auth.profile"))
@@ -197,8 +338,8 @@ def toggle_theme():
     if not settings:
         settings = UserSettings(user_id=current_user.id)
         db.session.add(settings)
+        db.session.flush()
 
-    theme = request.form.get("theme", "light")
-    settings.theme = "dark" if theme == "dark" else "light"
+    settings.theme = "dark" if settings.theme == "light" else "light"
     db.session.commit()
-    return {"status": "success", "theme": settings.theme}
+    return {"status": "ok", "theme": settings.theme}

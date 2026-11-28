@@ -36,6 +36,9 @@ class User(UserMixin, db.Model):
     password_hash = db.Column(db.String(255), nullable=False)
     full_name = db.Column(db.String(120), nullable=True)
     avatar = db.Column(db.String(255), nullable=True, default="default_avatar.png")
+    supabase_uid = db.Column(db.String(100), unique=True, nullable=True, index=True)
+    auth_provider = db.Column(db.String(30), default="local")
+    email_verified = db.Column(db.Boolean, default=False)
     created_at = db.Column(db.DateTime, default=datetime.utcnow)
     updated_at = db.Column(
         db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
@@ -79,6 +82,12 @@ class User(UserMixin, db.Model):
         "GmailConnection",
         backref="user",
         uselist=False,
+        cascade="all, delete-orphan",
+    )
+    sync_jobs = db.relationship(
+        "GmailSyncJob",
+        backref="user",
+        lazy="dynamic",
         cascade="all, delete-orphan",
     )
 
@@ -171,6 +180,11 @@ class UserSettings(db.Model):
 
 class Email(db.Model):
     __tablename__ = "emails"
+    __table_args__ = (
+        db.UniqueConstraint(
+            "user_id", "gmail_message_id", name="uq_emails_user_gmail_msg_id"
+        ),
+    )
 
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
@@ -197,6 +211,8 @@ class Email(db.Model):
     # External Gmail integration
     gmail_message_id = db.Column(db.String(100), nullable=True, index=True)
     gmail_thread_id = db.Column(db.String(100), nullable=True)
+    gmail_labels = db.Column(db.Text, nullable=True)  # JSON list of Gmail label IDs
+    source = db.Column(db.String(30), default="manual")
 
     # AI Processed fields
     category = db.Column(db.String(80), default="Others", index=True)
@@ -238,6 +254,24 @@ class Email(db.Model):
         except Exception:
             return []
 
+    def get_gmail_labels_list(self):
+        if not self.gmail_labels:
+            return []
+        try:
+            return json.loads(self.gmail_labels)
+        except Exception:
+            return []
+
+    def get_gmail_folder(self):
+        labels = set(self.get_gmail_labels_list())
+        if not labels:
+            return None
+        if "INBOX" in labels:
+            return "Inbox"
+        if "SENT" in labels:
+            return "Sent"
+        return "Archived"
+
     def to_dict(self):
         summary_obj = self.summaries[0] if self.summaries else None
         return {
@@ -254,6 +288,9 @@ class Email(db.Model):
             "priority_reason": self.priority_reason,
             "is_read": self.is_read,
             "is_archived": self.is_archived,
+            "source": self.source or "manual",
+            "gmail_labels": self.get_gmail_labels_list(),
+            "gmail_folder": self.get_gmail_folder(),
             "short_summary": summary_obj.short_summary if summary_obj else "",
             "action_items": self.get_action_items_list(),
             "deadlines": self.get_deadlines_list(),
@@ -729,26 +766,108 @@ class GmailConnection(db.Model):
         db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
     )
 
+    def set_encrypted_tokens(
+        self, access_token=None, refresh_token=None, client_secret=None
+    ):
+        """Encrypts OAuth secrets before storing them on the backend."""
+        from app.services.crypto_service import TokenCipher
+
+        if access_token is not None:
+            self.access_token = TokenCipher.encrypt_token(access_token)
+        if refresh_token is not None:
+            self.refresh_token = TokenCipher.encrypt_token(refresh_token)
+        if client_secret is not None:
+            self.client_secret = TokenCipher.encrypt_token(client_secret)
+
     def to_credentials(self):
-        """Builds a google.oauth2.credentials.Credentials object."""
+        """Builds a google.oauth2.credentials.Credentials object with decrypted tokens."""
         from google.oauth2.credentials import Credentials
+
+        from app.services.crypto_service import TokenCipher
 
         scopes_list = json.loads(self.scopes) if self.scopes else None
         return Credentials(
-            token=self.access_token,
-            refresh_token=self.refresh_token,
+            token=TokenCipher.decrypt_token(self.access_token),
+            refresh_token=TokenCipher.decrypt_token(self.refresh_token),
             token_uri=self.token_uri,
             client_id=self.client_id,
-            client_secret=self.client_secret,
+            client_secret=TokenCipher.decrypt_token(self.client_secret),
             scopes=scopes_list,
+            expiry=self.expiry,
         )
 
     def to_dict(self):
         return {
             "id": self.id,
             "email_address": self.email_address,
+            "has_refresh_token": bool(self.refresh_token),
             "last_sync_at": self.last_sync_at.strftime("%Y-%m-%d %H:%M")
             if self.last_sync_at
             else "Never",
             "created_at": self.created_at.strftime("%Y-%m-%d"),
+        }
+
+
+class GmailSyncJob(db.Model):
+    """Persistent checkpointed state for resumable full and incremental Gmail syncs."""
+
+    __tablename__ = "gmail_sync_jobs"
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+
+    id = db.Column(db.Integer, primary_key=True)
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey("users.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status = db.Column(
+        db.String(30), default="pending", index=True
+    )  # 'pending', 'running', 'paused', 'completed', 'failed', 'cancelled'
+    sync_mode = db.Column(
+        db.String(30), default="full"
+    )  # 'full', 'incremental', 'selective'
+    query_filter = db.Column(db.Text, nullable=True)
+    next_page_token = db.Column(db.Text, nullable=True)
+    target_history_id = db.Column(db.String(100), nullable=True)
+    total_estimated = db.Column(db.Integer, default=0)
+    pages_processed = db.Column(db.Integer, default=0)
+    fetched_count = db.Column(db.Integer, default=0)
+    imported_count = db.Column(db.Integer, default=0)
+    skipped_count = db.Column(db.Integer, default=0)
+    failed_count = db.Column(db.Integer, default=0)
+    tasks_created = db.Column(db.Integer, default=0)
+    last_message_id = db.Column(db.String(100), nullable=True)
+    error_message = db.Column(db.Text, nullable=True)
+    started_at = db.Column(db.DateTime, default=datetime.utcnow)
+    updated_at = db.Column(
+        db.DateTime, default=datetime.utcnow, onupdate=datetime.utcnow
+    )
+    completed_at = db.Column(db.DateTime, nullable=True)
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "status": self.status,
+            "sync_mode": self.sync_mode,
+            "has_checkpoint": bool(self.next_page_token),
+            "total_estimated": self.total_estimated or 0,
+            "pages_processed": self.pages_processed or 0,
+            "fetched_count": self.fetched_count or 0,
+            "imported_count": self.imported_count or 0,
+            "skipped_count": self.skipped_count or 0,
+            "failed_count": self.failed_count or 0,
+            "tasks_created": self.tasks_created or 0,
+            "error_message": self.error_message,
+            "started_at": self.started_at.strftime("%b %d, %I:%M %p")
+            if self.started_at
+            else "",
+            "updated_at": self.updated_at.strftime("%b %d, %I:%M:%S %p")
+            if self.updated_at
+            else "",
+            "completed_at": self.completed_at.strftime("%b %d, %I:%M %p")
+            if self.completed_at
+            else None,
         }

@@ -60,7 +60,7 @@ class Config:
     )
     EMBEDDING_MODEL = os.environ.get("EMBEDDING_MODEL", "all-MiniLM-L6-v2")
 
-    # Google OAuth 2.0 & Gmail API Settings
+    # Google OAuth 2.0 & Gmail API Settings (Separate Mailbox Permission)
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
     GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
     GOOGLE_REDIRECT_URI = os.environ.get(
@@ -74,6 +74,15 @@ class Config:
         "https://www.googleapis.com/auth/userinfo.email",
         "openid",
     ]
+
+    # Supabase Auth Settings (User Identity Login Only)
+    SUPABASE_URL = os.environ.get("SUPABASE_URL", "").strip().rstrip("/")
+    SUPABASE_ANON_KEY = os.environ.get("SUPABASE_ANON_KEY", "").strip()
+    SUPABASE_JWT_SECRET = os.environ.get("SUPABASE_JWT_SECRET", "").strip()
+    SUPABASE_REDIRECT_URI = os.environ.get("SUPABASE_REDIRECT_URI", "").strip()
+
+    # Symmetric Encryption Key for Stored OAuth Refresh Tokens
+    TOKEN_ENCRYPTION_KEY = os.environ.get("TOKEN_ENCRYPTION_KEY", "").strip()
 
 
 class DevelopmentConfig(Config):

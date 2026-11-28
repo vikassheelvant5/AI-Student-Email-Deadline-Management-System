@@ -1,37 +1,46 @@
 {% extends "base.html" %}
 
 {% block title %}Gmail Inbox - Student AI{% endblock %}
-{% block header_title %}Google Gmail Inbox Sync{% endblock %}
+{% block header_title %}Google Gmail Mailbox & Background Sync{% endblock %}
 
 {% block content %}
 <!-- Gmail Connection Status Bar -->
-<div class="card p-3 mb-4 shadow-sm">
-    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-3">
+<div class="card p-3 mb-3 shadow-sm">
+    <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
             <div class="bg-danger text-white rounded-3 p-2 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
                 <i class="bi bi-google fs-4"></i>
             </div>
             <div>
-                <div class="d-flex align-items-center gap-2">
+                <div class="d-flex align-items-center gap-2 flex-wrap">
                     <h6 class="mb-0 fw-bold">{{ connection.email_address }}</h6>
                     <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
-                        <i class="bi bi-shield-check"></i> Connected via OAuth 2.0
+                        <i class="bi bi-shield-check"></i> Read-Only Mailbox OAuth 2.0
                     </span>
                 </div>
                 <small class="text-secondary">
-                    Last synchronized: <strong>{{ connection.last_sync_at.strftime('%b %d, %Y at %I:%M %p') if connection.last_sync_at else 'Never' }}</strong>
+                    Last synchronized: <strong id="gmailLastSyncText">{{ connection.last_sync_at.strftime('%b %d, %Y at %I:%M %p') if connection.last_sync_at else 'Never' }}</strong>
+                    &bull; Scope: <code>gmail.readonly</code>
                 </small>
             </div>
         </div>
 
-        <div class="d-flex align-items-center gap-2">
-            <form method="POST" action="{{ url_for('gmail.quick_sync') }}" class="d-inline">
-                <button type="submit" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1">
-                    <i class="bi bi-lightning-charge-fill"></i> Quick Sync (Latest 10)
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+            <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline">
+                <input type="hidden" name="sync_mode" value="full">
+                <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-1" title="Import ALL existing emails across Inbox, Sent, Archived & normal labels">
+                    <i class="bi bi-cloud-download-fill"></i> Sync All Emails (Full Paginated)
                 </button>
             </form>
 
-            <form method="POST" action="{{ url_for('gmail.disconnect') }}" class="d-inline" onsubmit="return confirm('Disconnect your Gmail account? You can reconnect anytime.');">
+            <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline">
+                <input type="hidden" name="sync_mode" value="incremental">
+                <button type="submit" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" title="Fetch only new messages since last sync">
+                    <i class="bi bi-lightning-charge-fill"></i> Incremental Sync
+                </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('gmail.disconnect') }}" class="d-inline" onsubmit="return confirm('Disconnect your Gmail mailbox? Your login account and already imported emails remain safe.');">
                 <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1">
                     <i class="bi bi-box-arrow-right"></i> Disconnect
                 </button>
@@ -40,29 +49,93 @@
     </div>
 </div>
 
+<!-- Live Resumable Background Sync Monitor -->
+<div class="card p-3 mb-4 border-primary-subtle shadow-sm {% if not sync_job or sync_job.status == 'cancelled' %}d-none{% endif %}" id="syncMonitorCard">
+    <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2">
+        <div class="d-flex align-items-center gap-2">
+            <span class="badge {% if sync_job and sync_job.status in ['running', 'pending'] %}bg-primary{% elif sync_job and sync_job.status == 'paused' %}bg-warning text-dark{% elif sync_job and sync_job.status == 'completed' %}bg-success{% else %}bg-danger{% endif %}" id="syncStatusBadge">
+                {{ (sync_job.status|upper) if sync_job else 'IDLE' }}
+            </span>
+            <span class="fw-semibold small text-body" id="syncModeText">
+                {{ 'Full Mailbox Import' if sync_job and sync_job.sync_mode == 'full' else 'Incremental Delta Sync' }}
+            </span>
+        </div>
+
+        <div class="d-flex align-items-center gap-2">
+            <form method="POST" action="{{ url_for('gmail.sync_pause') }}" class="d-inline {% if not sync_job or sync_job.status not in ['running', 'pending'] %}d-none{% endif %}" id="pauseSyncForm">
+                <button type="submit" class="btn btn-xs btn-sm btn-outline-warning">
+                    <i class="bi bi-pause-fill"></i> Pause
+                </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('gmail.sync_resume') }}" class="d-inline {% if not sync_job or sync_job.status not in ['paused', 'failed'] %}d-none{% endif %}" id="resumeSyncForm">
+                <button type="submit" class="btn btn-xs btn-sm btn-success">
+                    <i class="bi bi-play-fill"></i> Resume from Checkpoint
+                </button>
+            </form>
+
+            <form method="POST" action="{{ url_for('gmail.sync_cancel') }}" class="d-inline {% if not sync_job or sync_job.status not in ['running', 'pending', 'paused'] %}d-none{% endif %}" id="cancelSyncForm">
+                <button type="submit" class="btn btn-xs btn-sm btn-outline-secondary">
+                    Cancel
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <div class="progress mb-2" style="height: 8px;">
+        <div class="progress-bar {% if sync_job and sync_job.status in ['running', 'pending'] %}progress-bar-striped progress-bar-animated{% elif sync_job and sync_job.status == 'completed' %}bg-success{% elif sync_job and sync_job.status == 'paused' %}bg-warning{% else %}bg-danger{% endif %}"
+             id="syncProgressBar"
+             role="progressbar"
+             style="width: {% if sync_job and sync_job.status == 'completed' %}100{% elif sync_job and sync_job.total_estimated > 0 %}{{ [100, ((sync_job.fetched_count / sync_job.total_estimated) * 100)|int]|min }}{% elif sync_job and sync_job.status in ['running', 'pending'] %}35{% else %}0{% endif %}%">
+        </div>
+    </div>
+
+    <div class="d-flex flex-wrap gap-3 small text-secondary" id="syncStatsRow">
+        <span>Pages: <strong id="statPages">{{ sync_job.pages_processed if sync_job else 0 }}</strong></span>
+        <span>Scanned: <strong id="statFetched">{{ sync_job.fetched_count if sync_job else 0 }}</strong>{% if sync_job and sync_job.total_estimated > 0 %} / ~{{ sync_job.total_estimated }}{% endif %}</span>
+        <span class="text-success">Imported: <strong id="statImported">{{ sync_job.imported_count if sync_job else 0 }}</strong></span>
+        <span>Duplicates Skipped: <strong id="statSkipped">{{ sync_job.skipped_count if sync_job else 0 }}</strong></span>
+        <span class="text-primary">Tasks Extracted: <strong id="statTasks">{{ sync_job.tasks_created if sync_job else 0 }}</strong></span>
+    </div>
+    {% if sync_job and sync_job.error_message %}
+    <div class="text-danger small mt-1" id="syncErrorMsg">{{ sync_job.error_message }}</div>
+    {% else %}
+    <div class="text-danger small mt-1 d-none" id="syncErrorMsg"></div>
+    {% endif %}
+</div>
+
 <!-- Search & Preset Filter Bar -->
 <div class="card p-3 mb-4">
     <div class="row g-2 align-items-center">
-        <!-- Filter Presets -->
-        <div class="col-md-auto d-flex gap-1">
+        <!-- Folder & Label Presets -->
+        <div class="col-lg-auto d-flex flex-wrap gap-1">
             <a href="{{ url_for('gmail.inbox', preset='all') }}" class="btn btn-sm {% if filter_preset == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
                 All Mail
+            </a>
+            <a href="{{ url_for('gmail.inbox', preset='inbox') }}" class="btn btn-sm {% if filter_preset == 'inbox' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                Inbox
+            </a>
+            <a href="{{ url_for('gmail.inbox', preset='sent') }}" class="btn btn-sm {% if filter_preset == 'sent' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                Sent
+            </a>
+            <a href="{{ url_for('gmail.inbox', preset='archived') }}" class="btn btn-sm {% if filter_preset == 'archived' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
+                Archived
             </a>
             <a href="{{ url_for('gmail.inbox', preset='unread') }}" class="btn btn-sm {% if filter_preset == 'unread' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
                 Unread
             </a>
             <a href="{{ url_for('gmail.inbox', preset='academic') }}" class="btn btn-sm {% if filter_preset == 'academic' %}btn-primary{% else %}btn-outline-secondary{% endif %}">
-                <i class="bi bi-mortarboard me-1"></i> Academic / Placement Cues
+                <i class="bi bi-mortarboard me-1"></i> Academic
             </a>
         </div>
 
         <!-- Custom Query Input -->
-        <div class="col-md">
+        <div class="col-lg">
             <form method="GET" action="{{ url_for('gmail.inbox') }}" class="d-flex gap-2">
                 <input type="hidden" name="preset" value="{{ filter_preset }}">
                 <div class="input-group input-group-sm">
                     <span class="input-group-text"><i class="bi bi-search"></i></span>
-                    <input type="text" name="q" class="form-control" placeholder="Search Gmail (e.g. from:dean, subject:exam, has:attachment)" value="{{ query }}">
+                    <input type="text" name="q" class="form-control" placeholder="Search Gmail (e.g. from:dean, label:placements, subject:exam)" value="{{ query }}">
                 </div>
                 <button type="submit" class="btn btn-sm btn-secondary">Search</button>
                 {% if query %}
@@ -79,15 +152,15 @@
         <div class="card-header bg-body p-3 d-flex align-items-center justify-content-between border-bottom">
             <div class="d-flex align-items-center gap-2">
                 <div class="form-check mb-0">
-                    <input class="form-check-input" type="checkbox" id="selectAllCheckbox" title="Select all unimported">
+                    <input class="form-check-input" type="checkbox" id="selectAllCheckbox" title="Select all unimported on this page">
                 </div>
                 <span class="small fw-semibold text-secondary">
-                    Select Emails to Analyze with AI
+                    Or Select Specific Emails to Analyze Now
                 </span>
             </div>
 
             <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-2" id="importBtn" disabled>
-                <i class="bi bi-magic"></i> Import Selected with AI (<span id="selectedCount">0</span>)
+                <i class="bi bi-magic"></i> Import Selected (<span id="selectedCount">0</span>)
             </button>
         </div>
 
@@ -96,10 +169,11 @@
                 <thead class="table-light small text-secondary">
                     <tr>
                         <th style="width: 40px;"></th>
-                        <th style="width: 240px;">Sender</th>
+                        <th style="width: 220px;">Sender</th>
                         <th>Subject & Snippet</th>
+                        <th style="width: 130px;">Folder</th>
                         <th style="width: 170px;">Received Date</th>
-                        <th style="width: 120px;" class="text-center">Status</th>
+                        <th style="width: 110px;" class="text-center">Status</th>
                     </tr>
                 </thead>
                 <tbody>
@@ -116,17 +190,22 @@
                                 {% endif %}
                             </td>
                             <td>
-                                <div class="text-truncate fw-semibold small" style="max-width: 220px;" title="{{ msg.sender }}">
+                                <div class="text-truncate fw-semibold small" style="max-width: 210px;" title="{{ msg.sender }}">
                                     {{ msg.sender }}
                                 </div>
                             </td>
                             <td>
-                                <div class="fw-semibold text-body small text-truncate" style="max-width: 500px;" title="{{ msg.subject }}">
+                                <div class="fw-semibold text-body small text-truncate" style="max-width: 460px;" title="{{ msg.subject }}">
                                     {{ msg.subject }}
                                 </div>
-                                <small class="text-secondary text-truncate d-block" style="max-width: 500px;">
+                                <small class="text-secondary text-truncate d-block" style="max-width: 460px;">
                                     {{ msg.snippet }}
                                 </small>
+                            </td>
+                            <td>
+                                <span class="badge {% if msg.folder == 'Inbox' %}bg-primary-subtle text-primary{% elif msg.folder == 'Sent' %}bg-info-subtle text-info-emphasis{% else %}bg-secondary-subtle text-secondary{% endif %}">
+                                    {{ msg.folder or 'Inbox' }}
+                                </span>
                             </td>
                             <td>
                                 <small class="text-secondary text-nowrap">{{ msg.date }}</small>
@@ -146,7 +225,7 @@
                         {% endfor %}
                     {% else %}
                         <tr>
-                            <td colspan="5" class="text-center py-5">
+                            <td colspan="6" class="text-center py-5">
                                 <div class="text-secondary">
                                     <i class="bi bi-inbox fs-1 d-block mb-2"></i>
                                     <h6>No messages found matching your criteria.</h6>
@@ -162,7 +241,7 @@
         <!-- Footer / Pagination -->
         <div class="card-footer bg-body p-3 d-flex align-items-center justify-content-between">
             <small class="text-secondary">
-                Showing {{ messages|length }} messages from Gmail
+                Showing {{ messages|length }} message(s) on this page (Estimated match count: ~{{ result_size }})
             </small>
 
             {% if next_page_token %}
@@ -203,6 +282,66 @@ document.addEventListener('DOMContentLoaded', function () {
     checkboxes.forEach(cb => {
         cb.addEventListener('change', updateButtonState);
     });
+
+    // Live polling for background sync progress
+    let currentStatus = '{{ sync_job.status if sync_job else "idle" }}';
+    async function pollSyncStatus() {
+        if (currentStatus !== 'running' && currentStatus !== 'pending') {
+            return;
+        }
+        try {
+            const res = await fetch('{{ url_for("gmail.sync_status") }}');
+            if (!res.ok) return;
+            const data = await res.json();
+            if (!data.job) return;
+            const job = data.job;
+            currentStatus = job.status;
+
+            document.getElementById('statPages').textContent = job.pages_processed;
+            document.getElementById('statFetched').textContent = job.fetched_count;
+            document.getElementById('statImported').textContent = job.imported_count;
+            document.getElementById('statSkipped').textContent = job.skipped_count;
+            document.getElementById('statTasks').textContent = job.tasks_created;
+            document.getElementById('syncStatusBadge').textContent = job.status.toUpperCase();
+            if (data.last_sync_at) {
+                document.getElementById('gmailLastSyncText').textContent = data.last_sync_at;
+            }
+
+            const bar = document.getElementById('syncProgressBar');
+            let pct = 35;
+            if (job.status === 'completed') {
+                pct = 100;
+                bar.className = 'progress-bar bg-success';
+                document.getElementById('pauseSyncForm').classList.add('d-none');
+                document.getElementById('cancelSyncForm').classList.add('d-none');
+                document.getElementById('syncStatusBadge').className = 'badge bg-success';
+                setTimeout(() => window.location.reload(), 1200);
+            } else if (job.status === 'paused' || job.status === 'failed') {
+                bar.className = 'progress-bar bg-warning';
+                document.getElementById('pauseSyncForm').classList.add('d-none');
+                document.getElementById('resumeSyncForm').classList.remove('d-none');
+                document.getElementById('syncStatusBadge').className = 'badge bg-warning text-dark';
+                if (job.error_message) {
+                    const errEl = document.getElementById('syncErrorMsg');
+                    errEl.textContent = job.error_message;
+                    errEl.classList.remove('d-none');
+                }
+            } else if (job.total_estimated > 0) {
+                pct = Math.min(95, Math.max(10, Math.round((job.fetched_count / job.total_estimated) * 100)));
+            }
+            bar.style.width = pct + '%';
+
+            if (currentStatus === 'running' || currentStatus === 'pending') {
+                setTimeout(pollSyncStatus, 2000);
+            }
+        } catch (err) {
+            setTimeout(pollSyncStatus, 4000);
+        }
+    }
+
+    if (currentStatus === 'running' || currentStatus === 'pending') {
+        setTimeout(pollSyncStatus, 1500);
+    }
 });
 </script>
 {% endblock %}

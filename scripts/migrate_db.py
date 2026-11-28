@@ -1,7 +1,8 @@
 """
 Database Schema Migration Script
-Safely and idempotently adds missing columns (e.g. Gmail integration fields)
-to existing SQLite database instances without modifying or deleting existing records.
+Safely and idempotently adds missing columns/tables/indexes (including Supabase Auth
+and Gmail resumable sync fields) to existing SQLite databases without modifying or deleting
+any existing records.
 """
 
 import logging
@@ -16,8 +17,11 @@ if BASE_DIR not in sys.path:
 
 from app import create_app
 from app.models import db
+from app.services.crypto_service import ENC_PREFIX, TokenCipher
 
-logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logging.basicConfig(
+    level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s"
+)
 logger = logging.getLogger("migration")
 
 
@@ -25,15 +29,15 @@ def get_target_databases():
     """Identifies all SQLite database files associated with the project."""
     databases = []
 
-    # 1. Database resolved from Flask config
     app = create_app()
     with app.app_context():
         engine_db = db.engine.url.database
         if engine_db and os.path.exists(engine_db):
             databases.append(os.path.abspath(engine_db))
 
-    # 2. Known standard paths
-    instance_db = os.path.abspath(os.path.join(BASE_DIR, "instance", "student_email_system.db"))
+    instance_db = os.path.abspath(
+        os.path.join(BASE_DIR, "instance", "student_email_system.db")
+    )
     root_db = os.path.abspath(os.path.join(BASE_DIR, "student_email_system.db"))
 
     for p in [instance_db, root_db]:
@@ -41,6 +45,15 @@ def get_target_databases():
             databases.append(p)
 
     return databases
+
+
+def _add_column_if_missing(cur, table_name, existing_cols, col_name, col_ddl):
+    if col_name not in existing_cols:
+        logger.info("Adding missing column '%s' to table '%s'...", col_name, table_name)
+        cur.execute(f"ALTER TABLE {table_name} ADD COLUMN {col_ddl};")
+        return True
+    logger.info("Column '%s' already exists in '%s'.", col_name, table_name)
+    return False
 
 
 def migrate_sqlite_db(db_path):
@@ -59,42 +72,76 @@ def migrate_sqlite_db(db_path):
     cur = conn.cursor()
 
     try:
-        # Check existing tables
         cur.execute("SELECT name FROM sqlite_master WHERE type='table';")
         tables = {r[0] for r in cur.fetchall()}
         logger.info("Found existing tables: %s", sorted(tables))
 
         # -------------------------------------------------------------
-        # 1. Emails Table: Add gmail_message_id and gmail_thread_id
+        # 1. Users Table: Supabase Auth columns
+        # -------------------------------------------------------------
+        if "users" in tables:
+            cur.execute("PRAGMA table_info(users);")
+            user_cols = {r[1]: r for r in cur.fetchall()}
+            _add_column_if_missing(
+                cur, "users", user_cols, "supabase_uid", "supabase_uid VARCHAR(100)"
+            )
+            _add_column_if_missing(
+                cur,
+                "users",
+                user_cols,
+                "auth_provider",
+                "auth_provider VARCHAR(30) DEFAULT 'local'",
+            )
+            _add_column_if_missing(
+                cur,
+                "users",
+                user_cols,
+                "email_verified",
+                "email_verified BOOLEAN DEFAULT 0",
+            )
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS ix_users_supabase_uid ON users (supabase_uid);"
+            )
+
+        # -------------------------------------------------------------
+        # 2. Emails Table: Gmail IDs, labels, source, deduplication constraint
         # -------------------------------------------------------------
         if "emails" in tables:
             cur.execute("PRAGMA table_info(emails);")
-            cols = {r[1]: r for r in cur.fetchall()}
-
-            # Check and add gmail_message_id
-            if "gmail_message_id" not in cols:
-                logger.info("Adding missing column 'gmail_message_id' to table 'emails'...")
-                cur.execute("ALTER TABLE emails ADD COLUMN gmail_message_id VARCHAR(100);")
-                logger.info("Column 'gmail_message_id' added successfully.")
-            else:
-                logger.info("Column 'gmail_message_id' already exists in 'emails'.")
-
-            # Check and add gmail_thread_id
-            if "gmail_thread_id" not in cols:
-                logger.info("Adding missing column 'gmail_thread_id' to table 'emails'...")
-                cur.execute("ALTER TABLE emails ADD COLUMN gmail_thread_id VARCHAR(100);")
-                logger.info("Column 'gmail_thread_id' added successfully.")
-            else:
-                logger.info("Column 'gmail_thread_id' already exists in 'emails'.")
-
-            # Ensure index on gmail_message_id
+            email_cols = {r[1]: r for r in cur.fetchall()}
+            _add_column_if_missing(
+                cur,
+                "emails",
+                email_cols,
+                "gmail_message_id",
+                "gmail_message_id VARCHAR(100)",
+            )
+            _add_column_if_missing(
+                cur,
+                "emails",
+                email_cols,
+                "gmail_thread_id",
+                "gmail_thread_id VARCHAR(100)",
+            )
+            _add_column_if_missing(
+                cur, "emails", email_cols, "gmail_labels", "gmail_labels TEXT"
+            )
+            _add_column_if_missing(
+                cur,
+                "emails",
+                email_cols,
+                "source",
+                "source VARCHAR(30) DEFAULT 'manual'",
+            )
             cur.execute(
                 "CREATE INDEX IF NOT EXISTS ix_emails_gmail_message_id ON emails (gmail_message_id);"
             )
-            logger.info("Index 'ix_emails_gmail_message_id' verified.")
+            cur.execute(
+                "CREATE UNIQUE INDEX IF NOT EXISTS uq_emails_user_gmail_msg_id ON emails (user_id, gmail_message_id);"
+            )
 
         # -------------------------------------------------------------
-        # 2. GmailConnections Table: Ensure table and indices exist
+        # 3. GmailConnections Table: Ensure exists & encrypt plaintext tokens
         # -------------------------------------------------------------
         if "gmail_connections" not in tables:
             logger.info("Creating missing table 'gmail_connections'...")
@@ -121,24 +168,78 @@ def migrate_sqlite_db(db_path):
             cur.execute(
                 "CREATE INDEX IF NOT EXISTS ix_gmail_connections_user_id ON gmail_connections (user_id);"
             )
-            logger.info("Table 'gmail_connections' created successfully.")
         else:
-            logger.info("Table 'gmail_connections' already exists.")
+            # Encrypt any legacy plaintext tokens in-place without dropping anything
+            cur.execute(
+                "SELECT id, access_token, refresh_token, client_secret FROM gmail_connections;"
+            )
+            for row_id, acc_tok, ref_tok, cli_sec in cur.fetchall():
+                new_acc = (
+                    TokenCipher.encrypt_token(acc_tok)
+                    if acc_tok and not str(acc_tok).startswith(ENC_PREFIX)
+                    else acc_tok
+                )
+                new_ref = (
+                    TokenCipher.encrypt_token(ref_tok)
+                    if ref_tok and not str(ref_tok).startswith(ENC_PREFIX)
+                    else ref_tok
+                )
+                new_sec = (
+                    TokenCipher.encrypt_token(cli_sec)
+                    if cli_sec and not str(cli_sec).startswith(ENC_PREFIX)
+                    else cli_sec
+                )
+                if (new_acc, new_ref, new_sec) != (acc_tok, ref_tok, cli_sec):
+                    cur.execute(
+                        "UPDATE gmail_connections SET access_token=?, refresh_token=?, client_secret=? WHERE id=?;",
+                        (new_acc, new_ref, new_sec, row_id),
+                    )
+                    logger.info("Encrypted stored Gmail OAuth tokens for row id=%s.", row_id)
+
+        # -------------------------------------------------------------
+        # 4. GmailSyncJobs Table: Checkpoint table for resumable imports
+        # -------------------------------------------------------------
+        if "gmail_sync_jobs" not in tables:
+            logger.info("Creating missing table 'gmail_sync_jobs'...")
+            cur.execute(
+                """
+                CREATE TABLE IF NOT EXISTS gmail_sync_jobs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    status VARCHAR(30) DEFAULT 'pending',
+                    sync_mode VARCHAR(30) DEFAULT 'full',
+                    query_filter TEXT,
+                    next_page_token TEXT,
+                    target_history_id VARCHAR(100),
+                    total_estimated INTEGER DEFAULT 0,
+                    pages_processed INTEGER DEFAULT 0,
+                    fetched_count INTEGER DEFAULT 0,
+                    imported_count INTEGER DEFAULT 0,
+                    skipped_count INTEGER DEFAULT 0,
+                    failed_count INTEGER DEFAULT 0,
+                    tasks_created INTEGER DEFAULT 0,
+                    last_message_id VARCHAR(100),
+                    error_message TEXT,
+                    started_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    completed_at DATETIME
+                );
+                """
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS ix_gmail_sync_jobs_user_id ON gmail_sync_jobs (user_id);"
+            )
+            cur.execute(
+                "CREATE INDEX IF NOT EXISTS ix_gmail_sync_jobs_status ON gmail_sync_jobs (status);"
+            )
 
         conn.commit()
         logger.info("Schema migration committed successfully for %s", db_path)
 
-        # Verification: Verify row counts and column availability
-        for check_tbl in ["users", "emails", "tasks", "gmail_connections"]:
-            if check_tbl in tables or check_tbl == "gmail_connections":
-                cur.execute(f"SELECT COUNT(*) FROM {check_tbl};")
-                count = cur.fetchone()[0]
-                logger.info("Table '%s' contains %d existing rows (preserved).", check_tbl, count)
-
-        # Check sample email query with new columns
-        cur.execute("SELECT id, user_id, subject, gmail_message_id, gmail_thread_id FROM emails LIMIT 1;")
-        sample = cur.fetchone()
-        logger.info("Verification query (SELECT from emails): %s", sample)
+        for check_tbl in ["users", "emails", "tasks", "gmail_connections", "gmail_sync_jobs"]:
+            cur.execute(f"SELECT COUNT(*) FROM {check_tbl};")
+            count = cur.fetchone()[0]
+            logger.info("Table '%s' contains %d row(s).", check_tbl, count)
 
         return True
 
@@ -170,5 +271,5 @@ def run_all_migrations():
 
 
 if __name__ == "__main__":
-    success = run_all_migrations()
-    sys.exit(0 if success else 1)
+    ok = run_all_migrations()
+    sys.exit(0 if ok else 1)

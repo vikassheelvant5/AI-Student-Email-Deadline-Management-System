@@ -33,12 +33,45 @@ class ReminderScheduler:
             id="deadline_reminder_job",
             replace_existing=True,
         )
+        self.scheduler.add_job(
+            func=self.sync_connected_gmails,
+            trigger="interval",
+            minutes=30,
+            id="gmail_incremental_sync_job",
+            replace_existing=True,
+        )
         if not self.scheduler.running:
             try:
                 self.scheduler.start()
                 logger.info("APScheduler deadline monitor started successfully.")
             except Exception as e:
                 logger.warning(f"Failed to start APScheduler: {e}")
+
+    def sync_connected_gmails(self):
+        """Runs periodic incremental sync across connected Gmail accounts."""
+        if not self.app:
+            return
+        with self.app.app_context():
+            from app.models import GmailConnection
+            from app.services.gmail_service import GmailService
+
+            connections = GmailConnection.query.all()
+            for conn in connections:
+                try:
+                    latest = GmailService.get_latest_sync_job(conn.user_id)
+                    if latest and latest.status in ("running", "pending"):
+                        continue
+                    mode = "incremental" if conn.history_id else "full"
+                    GmailService.start_sync_job(
+                        app=self.app,
+                        user_id=conn.user_id,
+                        sync_mode=mode,
+                        run_async=True,
+                    )
+                except Exception as err:
+                    logger.debug(
+                        "Scheduled Gmail sync skipped for user %s: %s", conn.user_id, err
+                    )
 
     def check_deadlines(self):
         """Scans pending tasks and generates notifications."""

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 
 {% block title %}Connect Gmail - Student AI{% endblock %}
-{% block header_title %}Official Google Gmail Integration{% endblock %}
+{% block header_title %}Official Google Gmail Authorization{% endblock %}
 
 {% block content %}
 <div class="row justify-content-center">
@@ -11,9 +11,9 @@
                 <i class="bi bi-google fs-1"></i>
             </div>
 
-            <h3 class="fw-bold mb-2">Connect Your Real Gmail Account</h3>
-            <p class="text-secondary mx-auto mb-4" style="max-width: 500px;">
-                Securely authorize StudentAI to fetch university circulars, assignment submissions, exam schedules, and placement drive alerts directly from your existing Gmail inbox.
+            <h3 class="fw-bold mb-2">Authorize Read-Only Gmail Access</h3>
+            <p class="text-secondary mx-auto mb-4" style="max-width: 540px;">
+                Separate from your sign-in session, authorize StudentAI to securely synchronize your <strong>Inbox, Sent, Archived, and custom Gmail labels</strong> with background resumable imports.
             </p>
 
             <div class="card bg-body-tertiary border-0 p-3 p-md-4 text-start mb-4">
@@ -23,19 +23,19 @@
                 <ul class="list-unstyled mb-0 small text-secondary d-flex flex-column gap-2">
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Zero Password Entry:</strong> You authenticate directly on Google's official OAuth 2.0 login portal. StudentAI never sees or stores your Google password.</span>
+                        <span><strong>Separate Mailbox Permission:</strong> Signing in establishes your account identity; this step separately grants read-only access to fetch emails via the official Gmail API.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Read-Only Access:</strong> We strictly request the <code>gmail.readonly</code> scope. The system cannot send, delete, archive, or alter any of your emails.</span>
+                        <span><strong>Read-Only Scope:</strong> We strictly request <code>https://www.googleapis.com/auth/gmail.readonly</code>. We cannot send, delete, archive, or modify your Gmail messages.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Selective Import:</strong> You have full control to browse your inbox and choose exactly which emails to analyze with AI.</span>
+                        <span><strong>Full Mailbox & Resumable Background Sync:</strong> Fetches ALL existing messages across Inbox, Sent, Archived, and labels using full pagination, duplicate detection, and incremental delta syncs.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Instant Revocation:</strong> You can disconnect and revoke access at any time with a single click.</span>
+                        <span><strong>Encrypted Backend Token Storage:</strong> OAuth refresh tokens are encrypted at rest on the Flask backend and revocable at any time.</span>
                     </li>
                 </ul>
             </div>
@@ -53,7 +53,7 @@
             <div class="mt-4 pt-3 border-top">
                 <small class="text-muted d-block mb-1">Developer Notice:</small>
                 <small class="text-secondary">
-                    Need to set up Google OAuth credentials? <a href="{{ url_for('gmail.connect') }}" class="text-primary text-decoration-none fw-semibold">View Google Cloud Console Setup Guide <i class="bi bi-arrow-right"></i></a>
+                    Need to set up Google OAuth credentials? <a href="{{ url_for('gmail.setup_guide') }}" class="text-primary text-decoration-none fw-semibold">View Google Cloud Console Setup Guide <i class="bi bi-arrow-right"></i></a>
                 </small>
             </div>
             {% endif %}

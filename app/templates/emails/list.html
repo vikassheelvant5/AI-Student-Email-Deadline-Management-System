@@ -7,19 +7,30 @@
 <div class="card p-3 mb-4">
     <!-- Search & Filter Bar -->
     <form method="GET" action="{{ url_for('emails.list_emails') }}" class="row g-2 align-items-center">
-        <div class="col-md-4">
+        <div class="col-md-3">
             <div class="input-group">
                 <span class="input-group-text bg-body-tertiary border-end-0 text-secondary"><i class="bi bi-search"></i></span>
-                <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Search by subject, sender, or content..." value="{{ search_query }}">
+                <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Search subject, sender, body..." value="{{ search_query }}">
             </div>
         </div>
 
-        <div class="col-md-3">
+        <div class="col-md-2">
             <select name="category" class="form-select">
                 <option value="All" {% if not category_filter or category_filter == 'All' %}selected{% endif %}>All Categories</option>
                 {% for cat in categories %}
                 <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
                 {% endfor %}
+            </select>
+        </div>
+
+        <div class="col-md-2">
+            <select name="folder" class="form-select">
+                <option value="" {% if not folder_filter %}selected{% endif %}>All Folders / Sources</option>
+                <option value="gmail_all" {% if folder_filter == 'gmail_all' %}selected{% endif %}>All Gmail Synced</option>
+                <option value="gmail_inbox" {% if folder_filter == 'gmail_inbox' %}selected{% endif %}>Gmail Inbox</option>
+                <option value="gmail_sent" {% if folder_filter == 'gmail_sent' %}selected{% endif %}>Gmail Sent</option>
+                <option value="gmail_archived" {% if folder_filter == 'gmail_archived' %}selected{% endif %}>Gmail Archived</option>
+                <option value="manual" {% if folder_filter == 'manual' %}selected{% endif %}>Uploaded / Manual</option>
             </select>
         </div>
 
@@ -65,6 +76,12 @@
                     </a>
                     {% if not email.is_read %}
                     <span class="badge bg-primary-subtle text-primary rounded-pill" style="font-size: 0.65rem;">New</span>
+                    {% endif %}
+                    {% set g_folder = email.get_gmail_folder() %}
+                    {% if g_folder %}
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.65rem;">
+                        <i class="bi bi-google text-danger me-1"></i>Gmail {{ g_folder }}
+                    </span>
                     {% endif %}
                 </div>
                 <div class="text-secondary small d-flex align-items-center gap-3 flex-wrap">
@@ -121,19 +138,19 @@
 <nav aria-label="Page navigation">
     <ul class="pagination justify-content-center">
         <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.prev_num, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">Previous</a>
+            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.prev_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">Previous</a>
         </li>
         {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
             {% if p %}
                 <li class="page-item {% if p == pagination.page %}active{% endif %}">
-                    <a class="page-link" href="{{ url_for('emails.list_emails', page=p, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">{{ p }}</a>
+                    <a class="page-link" href="{{ url_for('emails.list_emails', page=p, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">{{ p }}</a>
                 </li>
             {% else %}
                 <li class="page-item disabled"><span class="page-link">…</span></li>
             {% endif %}
         {% endfor %}
         <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.next_num, q=search_query, category=category_filter, priority=priority_filter, sort=sort_by) }}">Next</a>
+            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.next_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">Next</a>
         </li>
     </ul>
 </nav>

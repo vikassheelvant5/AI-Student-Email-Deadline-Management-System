@@ -1,0 +1,65 @@
+{% extends "base.html" %}
+
+{% block title %}Supabase Auth Setup Guide - Student AI{% endblock %}
+
+{% block auth_content %}
+<div class="row justify-content-center">
+    <div class="col-lg-9">
+        <div class="card border-0 shadow-lg p-4 p-md-5 bg-body rounded-4">
+            <div class="d-flex align-items-center justify-content-between border-bottom pb-3 mb-4">
+                <div>
+                    <h4 class="fw-bold mb-1">Supabase "Sign in with Google" Setup Guide</h4>
+                    <p class="text-secondary small mb-0">
+                        Configure Supabase Auth for student login using existing Gmail accounts.
+                    </p>
+                </div>
+                <a href="{{ url_for('auth.login') }}" class="btn btn-sm btn-outline-secondary">
+                    <i class="bi bi-arrow-left"></i> Back to Login
+                </a>
+            </div>
+
+            <div class="alert alert-info border-0 small mb-4">
+                <i class="bi bi-shield-lock-fill me-1"></i>
+                <strong>Two Separate Permissions Architecture:</strong> Supabase Auth handles <strong>App Sign-In Identity</strong> only.
+                Once logged in, you separately authorize <strong>Gmail API Read-Only Mailbox Access</strong> inside the dashboard.
+            </div>
+
+            <div class="d-flex flex-column gap-3 small text-secondary">
+                <div class="border rounded-3 p-3">
+                    <h6 class="fw-bold text-body mb-2">1. Create a Supabase Project</h6>
+                    <p class="mb-0">
+                        Sign in at <a href="https://supabase.com/dashboard" target="_blank" class="fw-semibold">Supabase Dashboard</a> and create a project.
+                        Copy your <strong>Project URL</strong> and <strong>anon public key</strong> from <em>Project Settings &rarr; API</em>.
+                    </p>
+                </div>
+
+                <div class="border rounded-3 p-3">
+                    <h6 class="fw-bold text-body mb-2">2. Enable Google Provider in Supabase Auth</h6>
+                    <ol class="mb-0 ps-3">
+                        <li>In Supabase Dashboard, go to <strong>Authentication &rarr; Providers &rarr; Google</strong> and enable it.</li>
+                        <li>In Google Cloud Console, add Supabase's callback URL (shown in Supabase Google settings, e.g. <code>https://&lt;your-ref&gt;.supabase.co/auth/v1/callback</code>) to Authorized redirect URIs and paste your Google Client ID/Secret into Supabase.</li>
+                        <li>In Supabase <strong>Authentication &rarr; URL Configuration &rarr; Redirect URLs</strong>, add:
+                            <div class="bg-body-tertiary p-2 rounded font-monospace mt-1 text-body">
+                                <code>{{ callback_url }}</code><br>
+                                <code>http://localhost:5000/auth/supabase/callback</code>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+
+                <div class="border rounded-3 p-3">
+                    <h6 class="fw-bold text-body mb-2">3. Update Your <code>.env</code> File</h6>
+                    <pre class="bg-dark text-light p-3 rounded font-monospace mb-0"><code>SUPABASE_URL=https://your-project-ref.supabase.co
+SUPABASE_ANON_KEY=your_supabase_anon_key</code></pre>
+                </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-top d-flex justify-content-end gap-2">
+                <a href="{{ url_for('auth.supabase_google_login') }}" class="btn btn-primary btn-sm">
+                    <i class="bi bi-arrow-repeat me-1"></i> Retry Sign in with Google
+                </a>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

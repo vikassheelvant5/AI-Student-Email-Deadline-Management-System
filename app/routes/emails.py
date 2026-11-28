@@ -1,4 +1,3 @@
-import json
 from datetime import datetime
 
 from flask import (
@@ -17,13 +16,12 @@ from app.models import (
     EMAIL_CATEGORIES,
     CalendarEvent,
     Email,
-    EmailSummary,
-    PlacementRequirement,
     Task,
     db,
 )
 from app.services.ai_nlp_service import ai_engine
 from app.services.email_parser import EmailParser
+from app.services.email_pipeline import process_and_stage_email
 
 emails_bp = Blueprint("emails", __name__)
 
@@ -34,6 +32,7 @@ def list_emails():
     search_query = request.args.get("q", "").strip()
     category_filter = request.args.get("category", "").strip()
     priority_filter = request.args.get("priority", "").strip()
+    folder_filter = request.args.get("folder", "").strip()
     sort_by = request.args.get("sort", "date_desc")
     page = request.args.get("page", 1, type=int)
 
@@ -51,6 +50,17 @@ def list_emails():
 
     if priority_filter and priority_filter != "All":
         query = query.filter_by(priority=priority_filter)
+
+    if folder_filter == "gmail_all":
+        query = query.filter(Email.source == "gmail_api")
+    elif folder_filter == "gmail_inbox":
+        query = query.filter(Email.gmail_labels.ilike('%"INBOX"%'))
+    elif folder_filter == "gmail_sent":
+        query = query.filter(Email.gmail_labels.ilike('%"SENT"%'))
+    elif folder_filter == "gmail_archived":
+        query = query.filter(Email.gmail_labels.ilike('%"ARCHIVED"%'))
+    elif folder_filter == "manual":
+        query = query.filter((Email.source != "gmail_api") | (Email.source.is_(None)))
 
     if sort_by == "date_asc":
         query = query.order_by(Email.received_date.asc())
@@ -78,6 +88,7 @@ def list_emails():
         search_query=search_query,
         category_filter=category_filter,
         priority_filter=priority_filter,
+        folder_filter=folder_filter,
         sort_by=sort_by,
         categories=EMAIL_CATEGORIES,
     )
@@ -174,120 +185,23 @@ def upload():
             flash("No valid emails were found to process.", "danger")
             return render_template("emails/upload.html", categories=EMAIL_CATEGORIES)
 
-        # Process each email through the AI & NLP pipeline
+        # Process each email through the shared AI & NLP pipeline
+        source_map = {"paste": "manual", "file": "file", "gmail": "gmail_imap"}
+        email_source = source_map.get(upload_mode, "manual")
+        settings = current_user.settings
+        auto_extract = (not settings) or bool(settings.auto_extract_tasks)
+
         created_count = 0
         for item in parsed_emails:
-            # 1. Classification
-            category = ai_engine.classify_email(item["body"], item["subject"])
-
-            # 2. Deadlines
-            deadlines = ai_engine.extract_deadlines(item["body"], item["subject"])
-
-            # 3. Priority detection with explainability
-            priority, reason = ai_engine.detect_priority(
-                item["body"], item["subject"], category, deadlines
-            )
-
-            # 4. Action items
-            action_items = ai_engine.extract_action_items(item["body"])
-
-            # 5. Summarization (4 formats)
-            summary_dict = ai_engine.summarize_email(
-                item["body"], item["subject"], item["sender"]
-            )
-
-            # Save Email
-            email_record = Email(
+            process_and_stage_email(
                 user_id=current_user.id,
                 sender=item["sender"],
                 subject=item["subject"],
                 body=item["body"],
                 received_date=item.get("received_date", datetime.utcnow()),
-                category=category,
-                priority=priority,
-                priority_reason=reason,
-                action_items=json.dumps(action_items),
-                deadlines=json.dumps(deadlines),
-                processing_status="completed",
+                source=email_source,
+                auto_extract_tasks=auto_extract,
             )
-            db.session.add(email_record)
-            db.session.flush()
-
-            # Save Email Summary
-            summary_record = EmailSummary(
-                email_id=email_record.id,
-                short_summary=summary_dict["short_summary"],
-                detailed_summary=summary_dict["detailed_summary"],
-                key_points=json.dumps(summary_dict["key_points"]),
-                action_items=json.dumps(summary_dict["action_items"]),
-                model_used=summary_dict["model_used"],
-            )
-            db.session.add(summary_record)
-
-            # Auto-create task if enabled and deadlines or action items exist
-            settings = current_user.settings
-            if (not settings or settings.auto_extract_tasks) and (
-                deadlines or action_items
-            ):
-                task_title = f"{category}: {item['subject'][:80]}"
-                due_dt = None
-                if deadlines and deadlines[0].get("parsed_date"):
-                    try:
-                        due_dt = datetime.fromisoformat(deadlines[0]["parsed_date"])
-                    except Exception:
-                        pass
-
-                task = Task(
-                    user_id=current_user.id,
-                    email_id=email_record.id,
-                    title=task_title,
-                    description=f"Action: {action_items[0] if action_items else 'Review instructions.'}\nSummary: {summary_dict['short_summary']}",
-                    due_date=due_dt,
-                    priority=priority,
-                    category=category,
-                    status="Pending",
-                )
-                db.session.add(task)
-                db.session.flush()
-
-                # Add to Calendar
-                if due_dt:
-                    cal_event = CalendarEvent(
-                        user_id=current_user.id,
-                        task_id=task.id,
-                        email_id=email_record.id,
-                        title=task.title,
-                        start_time=due_dt,
-                        category=category,
-                        event_type="deadline",
-                    )
-                    db.session.add(cal_event)
-
-            # Check if this email is placement related
-            if category == "Placements":
-                req_data = ai_engine.parse_placement_requirements(
-                    item["body"], item["subject"]
-                )
-                due_dt = None
-                if deadlines and deadlines[0].get("parsed_date"):
-                    try:
-                        due_dt = datetime.fromisoformat(deadlines[0]["parsed_date"])
-                    except Exception:
-                        pass
-
-                placement_req = PlacementRequirement(
-                    email_id=email_record.id,
-                    company_name=req_data["company_name"],
-                    job_role=req_data["job_role"],
-                    min_cgpa=req_data["min_cgpa"],
-                    eligible_branches=req_data["eligible_branches"],
-                    max_backlogs=req_data["max_backlogs"],
-                    graduation_years=req_data["graduation_years"],
-                    package_details=req_data["package_details"],
-                    deadline=due_dt,
-                )
-                db.session.add(placement_req)
-
             created_count += 1
 
         db.session.commit()
