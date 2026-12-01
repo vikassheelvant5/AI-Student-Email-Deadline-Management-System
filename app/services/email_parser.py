@@ -1,11 +1,32 @@
 import csv
 import email
+import html as html_lib
 import io
 import re
-from datetime import datetime
+from datetime import datetime, timezone
 from email import policy
 
-import dateparser
+_STYLE_SCRIPT_RE = re.compile(r"<(?:style|script)[^>]*>.*?</(?:style|script)>", re.IGNORECASE | re.DOTALL)
+_HTML_TAG_RE = re.compile(r"<[^>]+>")
+_MULTI_WS_RE = re.compile(r"[ \t]+")
+
+
+def _lazy_parse_date(date_str: str | None) -> datetime | None:
+    if not date_str:
+        return None
+    import dateparser
+
+    dt = dateparser.parse(date_str)
+    if dt is not None and dt.tzinfo is not None:
+        dt = dt.astimezone(timezone.utc).replace(tzinfo=None)
+    return dt
+
+
+def _clean_html_body(raw_html: str) -> str:
+    stripped = _STYLE_SCRIPT_RE.sub(" ", raw_html or "")
+    stripped = _HTML_TAG_RE.sub(" ", stripped)
+    unescaped = html_lib.unescape(stripped)
+    return _MULTI_WS_RE.sub(" ", unescaped).strip()
 
 
 class EmailParser:
@@ -90,11 +111,11 @@ class EmailParser:
         subject = msg.get("Subject", "No Subject")
         sender = msg.get("From", "unknown@campus.edu")
 
-        # Parse date
+        # Parse date safely to naive UTC
         date_header = msg.get("Date")
         received_date = datetime.utcnow()
         if date_header:
-            parsed = dateparser.parse(date_header)
+            parsed = _lazy_parse_date(date_header)
             if parsed:
                 received_date = parsed
 
@@ -114,20 +135,25 @@ class EmailParser:
                         )
                     except Exception:
                         pass
-            if not body:  # fallback to html if no plain text
+            if not body:  # fallback to sanitized html if no plain text
                 for part in msg.walk():
                     if part.get_content_type() == "text/html":
                         try:
-                            html = part.get_payload(decode=True).decode(
+                            raw_html = part.get_payload(decode=True).decode(
                                 part.get_content_charset() or "utf-8", errors="replace"
                             )
-                            body = re.sub(r"<[^>]+>", " ", html)
+                            body = _clean_html_body(raw_html)
                         except Exception:
                             pass
         else:
             try:
-                body = msg.get_payload(decode=True).decode(
+                raw_payload = msg.get_payload(decode=True).decode(
                     msg.get_content_charset() or "utf-8", errors="replace"
+                )
+                body = (
+                    _clean_html_body(raw_payload)
+                    if msg.get_content_type() == "text/html"
+                    else raw_payload
                 )
             except Exception:
                 body = str(msg.get_payload())
@@ -167,7 +193,7 @@ class EmailParser:
 
             rec_date = datetime.utcnow()
             if date_str:
-                p = dateparser.parse(date_str)
+                p = _lazy_parse_date(date_str)
                 if p:
                     rec_date = p
 
@@ -195,7 +221,7 @@ class EmailParser:
         cleaned_pass = app_password.strip().replace(" ", "")
 
         try:
-            mail = imaplib.IMAP4_SSL("imap.gmail.com", 993)
+            mail = imaplib.IMAP4_SSL("imap.gmail.com", 993, timeout=15)
             mail.login(cleaned_user, cleaned_pass)
         except Exception as err:
             raise ValueError(

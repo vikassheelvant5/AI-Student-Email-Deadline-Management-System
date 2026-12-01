@@ -21,7 +21,7 @@ def get_stats():
         .count()
     )
     unread_notifications = Notification.query.filter_by(
-        user_id=current_user.id, is_read=False
+        user_id=current_user.id, is_read=False, is_dismissed=False
     ).count()
 
     return jsonify(
@@ -38,7 +38,9 @@ def get_stats():
 @login_required
 def poll_notifications():
     unread_notifs = (
-        Notification.query.filter_by(user_id=current_user.id, is_read=False)
+        Notification.query.filter_by(
+            user_id=current_user.id, is_read=False, is_dismissed=False
+        )
         .order_by(Notification.sent_at.desc())
         .limit(6)
         .all()

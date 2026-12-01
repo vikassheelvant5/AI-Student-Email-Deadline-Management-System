@@ -3,20 +3,28 @@
 {% block title %}Smart Deadline Calendar - Student AI{% endblock %}
 {% block header_title %}Academic & Deadline Calendar{% endblock %}
 
+{% block lib_fullcalendar_css %}
+<link href="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/main.min.css" rel="stylesheet">
+{% endblock %}
+
+{% block lib_fullcalendar_js %}
+<script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.11/index.global.min.js" defer></script>
+{% endblock %}
+
 {% block content %}
 <div class="card p-3 mb-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
-        <!-- Category Legend -->
+        <!-- Category Filter Buttons covering all student deadline types -->
         <div class="d-flex align-items-center gap-2 flex-wrap small">
-            <span class="fw-semibold text-secondary me-1">Legend:</span>
-            <span class="badge" style="background-color: #4f46e5;">Academics</span>
-            <span class="badge" style="background-color: #0284c7;">Assignments</span>
-            <span class="badge" style="background-color: #dc2626;">Examinations</span>
-            <span class="badge" style="background-color: #16a34a;">Placements</span>
-            <span class="badge" style="background-color: #059669;">Internships</span>
-            <span class="badge" style="background-color: #ca8a04;">Scholarships</span>
-            <span class="badge" style="background-color: #9333ea;">Workshops</span>
-            <span class="badge" style="background-color: #ea580c;">Hackathons</span>
+            <span class="fw-semibold text-secondary me-1">Deadlines:</span>
+            <button class="btn btn-sm btn-secondary category-filter-btn active" data-category="">All</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Assignments">Assignments</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Examinations">Examinations</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Registration">Registration</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Placements">Placements</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Scholarships">Scholarships</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Internships">Internships</button>
+            <button class="btn btn-sm btn-outline-secondary category-filter-btn" data-category="Fees">Fees</button>
         </div>
 
         <button class="btn btn-sm btn-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#addEventModal">
@@ -25,7 +33,22 @@
     </div>
 </div>
 
-<div class="card p-4">
+<!-- Upcoming Deadline Radar -->
+<div class="card p-3 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+            <i class="bi bi-hourglass-split text-danger"></i> Upcoming Deadline Radar
+        </h6>
+        <span class="badge bg-primary-subtle" id="calendarUpcomingCount">Live</span>
+    </div>
+    <div class="row g-3" id="calendarDeadlineStrip">
+        <div class="col-12">
+            <div class="text-secondary small py-2">Loading upcoming deadline radar...</div>
+        </div>
+    </div>
+</div>
+
+<div class="card p-4 mb-4">
     <div id="studentCalendar" style="min-height: 650px;"></div>
 </div>
 
@@ -46,11 +69,11 @@
 
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Start Date & Time <span class="text-danger">*</span></label>
+                            <label class="form-label small fw-semibold text-secondary">Start Date &amp; Time <span class="text-danger">*</span></label>
                             <input type="datetime-local" name="start_time" class="form-control" required>
                         </div>
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">End Date & Time</label>
+                            <label class="form-label small fw-semibold text-secondary">End Date &amp; Time</label>
                             <input type="datetime-local" name="end_time" class="form-control">
                         </div>
                     </div>
@@ -67,9 +90,10 @@
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-secondary">Event Type</label>
                             <select name="event_type" class="form-select">
-                                <option value="deadline">Submission Deadline</option>
-                                <option value="exam">Examination</option>
-                                <option value="interview">Placement / Interview</option>
+                                <option value="deadline">Assignment / Submission Deadline</option>
+                                <option value="exam">Examination Date</option>
+                                <option value="registration">Registration Deadline</option>
+                                <option value="interview">Placement / Internship Deadline</option>
                                 <option value="event">College Event / Workshop</option>
                             </select>
                         </div>
@@ -98,13 +122,40 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
             </div>
             <div class="modal-body">
-                <p class="mb-2"><strong class="small text-secondary">Category:</strong> <span id="detailCategory" class="badge bg-primary"></span></p>
-                <p class="mb-2"><strong class="small text-secondary">Time:</strong> <span id="detailTime" class="text-body small"></span></p>
+                <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
+                    <span id="detailCategoryBadge" class="badge bg-primary"></span>
+                    <span id="detailDeadlineTypeBadge" class="badge bg-warning text-dark"></span>
+                    <span id="detailPriorityBadge" class="badge bg-secondary d-none"></span>
+                    <span id="detailTaskStatusBadge" class="badge bg-info text-dark d-none"></span>
+                </div>
+
+                <p class="mb-2">
+                    <strong class="small text-secondary"><i class="bi bi-clock me-1"></i>Date &amp; Time:</strong>
+                    <span id="detailTime" class="text-body small"></span>
+                </p>
+
+                <!-- Source email link -->
+                <div id="detailEmailSection" class="d-none mb-2 p-2 rounded-3 bg-body-tertiary border">
+                    <div class="small text-secondary mb-1 fw-semibold"><i class="bi bi-envelope-fill me-1 text-primary"></i>Source Email</div>
+                    <a id="detailEmailLink" href="#" class="text-primary text-decoration-none small fw-semibold text-truncate d-block" style="max-width: 100%;"></a>
+                    <div id="detailEmailSender" class="text-secondary" style="font-size: 0.75rem;"></div>
+                    <div id="detailEmailSummary" class="text-secondary mt-1" style="font-size: 0.78rem;"></div>
+                </div>
+
+                <!-- Task info -->
+                <div id="detailTaskSection" class="d-none mb-2 p-2 rounded-3 bg-body-tertiary border">
+                    <div class="small text-secondary mb-1 fw-semibold"><i class="bi bi-check2-square me-1 text-success"></i>Linked Task</div>
+                    <div id="detailTaskTitle" class="fw-semibold small text-body"></div>
+                    <div id="detailTaskDescription" class="text-secondary" style="font-size: 0.78rem;"></div>
+                </div>
             </div>
             <div class="modal-footer">
                 <form id="deleteEventForm" method="POST" action="" class="me-auto" onsubmit="return confirm('Remove this event from calendar?');">
                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete Event</button>
                 </form>
+                <a id="detailOpenEmailBtn" href="#" class="btn btn-sm btn-outline-primary d-none">
+                    <i class="bi bi-envelope-open me-1"></i>Open Source Email
+                </a>
                 <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Close</button>
             </div>
         </div>
@@ -114,10 +165,112 @@
 
 {% block extra_scripts %}
 <script>
+    let studentCalendar = null;
+    let currentCategoryFilter = '';
+
+    function openEventDetailModal(ev) {
+        const ep = ev.extendedProps || {};
+        document.getElementById('detailTitle').textContent = ev.title || 'Event Details';
+
+        const catBadge = document.getElementById('detailCategoryBadge');
+        catBadge.textContent = ep.category || 'General';
+        if (ev.backgroundColor) {
+            catBadge.style.backgroundColor = ev.backgroundColor;
+        }
+
+        const deadlineBadge = document.getElementById('detailDeadlineTypeBadge');
+        if (ep.deadlineType) {
+            deadlineBadge.textContent = ep.deadlineType;
+            deadlineBadge.classList.remove('d-none');
+        } else {
+            deadlineBadge.classList.add('d-none');
+        }
+
+        const priorityBadge = document.getElementById('detailPriorityBadge');
+        if (ep.emailPriority) {
+            priorityBadge.textContent = ep.emailPriority + ' Priority';
+            if (ep.emailPriority === 'High' || ep.emailPriority === 'Critical') {
+                priorityBadge.className = 'badge bg-danger';
+            } else if (ep.emailPriority === 'Medium') {
+                priorityBadge.className = 'badge bg-warning text-dark';
+            } else {
+                priorityBadge.className = 'badge bg-secondary';
+            }
+        } else {
+            priorityBadge.className = 'badge d-none';
+        }
+
+        const taskStatusBadge = document.getElementById('detailTaskStatusBadge');
+        if (ep.taskStatus) {
+            taskStatusBadge.textContent = 'Task: ' + ep.taskStatus;
+            taskStatusBadge.classList.remove('d-none');
+        } else {
+            taskStatusBadge.classList.add('d-none');
+        }
+
+        const startDate = ev.start instanceof Date ? ev.start : (ev.start ? new Date(ev.start) : null);
+        const timeStr = startDate && !Number.isNaN(startDate.getTime())
+            ? startDate.toLocaleString(undefined, {
+                weekday: 'short', year: 'numeric', month: 'short', day: 'numeric',
+                hour: '2-digit', minute: '2-digit'
+            })
+            : 'Date not set';
+        document.getElementById('detailTime').textContent = timeStr;
+
+        const emailSection = document.getElementById('detailEmailSection');
+        const openEmailBtn = document.getElementById('detailOpenEmailBtn');
+        const summaryEl = document.getElementById('detailEmailSummary');
+        summaryEl.textContent = '';
+
+        if (ep.emailUrl && ep.emailSubject) {
+            document.getElementById('detailEmailLink').href = ep.emailUrl;
+            document.getElementById('detailEmailLink').textContent = ep.emailSubject;
+            document.getElementById('detailEmailSender').textContent = ep.emailSender ? 'From: ' + ep.emailSender : '';
+            emailSection.classList.remove('d-none');
+            openEmailBtn.href = ep.emailUrl;
+            openEmailBtn.classList.remove('d-none');
+        } else {
+            emailSection.classList.add('d-none');
+            openEmailBtn.classList.add('d-none');
+        }
+
+        const taskSection = document.getElementById('detailTaskSection');
+        const taskDescEl = document.getElementById('detailTaskDescription');
+        taskDescEl.textContent = '';
+        if (ep.taskStatus) {
+            document.getElementById('detailTaskTitle').textContent = ev.title || '';
+            taskSection.classList.remove('d-none');
+        } else {
+            taskSection.classList.add('d-none');
+        }
+
+        const deleteForm = document.getElementById('deleteEventForm');
+        deleteForm.action = `/calendar/events/${ev.id}/delete`;
+
+        const modal = new bootstrap.Modal(document.getElementById('eventDetailModal'));
+        modal.show();
+
+        // Hydrate full summary / task description asynchronously
+        if (ev.id) {
+            fetch(`/calendar/events/${ev.id}/detail`)
+                .then(r => (r.ok ? r.json() : null))
+                .then(detail => {
+                    if (!detail) return;
+                    if (detail.emailSummary) {
+                        summaryEl.textContent = detail.emailSummary;
+                    }
+                    if (detail.taskDescription) {
+                        taskDescEl.textContent = detail.taskDescription;
+                    }
+                })
+                .catch(() => {});
+        }
+    }
+
     document.addEventListener('DOMContentLoaded', () => {
         const calendarEl = document.getElementById('studentCalendar');
         if (calendarEl) {
-            const calendar = new FullCalendar.Calendar(calendarEl, {
+            studentCalendar = new FullCalendar.Calendar(calendarEl, {
                 initialView: 'dayGridMonth',
                 headerToolbar: {
                     left: 'prev,next today',
@@ -125,25 +278,144 @@
                     right: 'dayGridMonth,timeGridWeek,timeGridDay'
                 },
                 themeSystem: 'bootstrap5',
-                events: "{{ url_for('calendar.get_events') }}",
+                events: function(fetchInfo, successCallback, failureCallback) {
+                    const params = new URLSearchParams({
+                        start: fetchInfo.startStr,
+                        end: fetchInfo.endStr,
+                    });
+                    if (currentCategoryFilter) params.set('category', currentCategoryFilter);
+                    fetch(`/calendar/events?${params.toString()}`)
+                        .then(r => r.json())
+                        .then(successCallback)
+                        .catch(failureCallback);
+                },
                 eventClick: function(info) {
-                    document.getElementById('detailTitle').textContent = info.event.title;
-                    const catBadge = document.getElementById('detailCategory');
-                    catBadge.textContent = info.event.extendedProps.category || 'General';
-                    catBadge.style.backgroundColor = info.event.backgroundColor;
-
-                    const timeStr = info.event.start ? info.event.start.toLocaleString() : 'Date not set';
-                    document.getElementById('detailTime').textContent = timeStr;
-
-                    const deleteForm = document.getElementById('deleteEventForm');
-                    deleteForm.action = `/calendar/events/${info.event.id}/delete`;
-
-                    const modal = new bootstrap.Modal(document.getElementById('eventDetailModal'));
-                    modal.show();
+                    openEventDetailModal(info.event);
                 }
             });
-            calendar.render();
+            studentCalendar.render();
         }
+
+        document.querySelectorAll('.category-filter-btn').forEach(btn => {
+            btn.addEventListener('click', function() {
+                document.querySelectorAll('.category-filter-btn').forEach(b => {
+                    b.classList.remove('active', 'btn-secondary');
+                    b.classList.add('btn-outline-secondary');
+                });
+                this.classList.add('active', 'btn-secondary');
+                this.classList.remove('btn-outline-secondary');
+                currentCategoryFilter = this.dataset.category;
+                if (studentCalendar) studentCalendar.refetchEvents();
+                loadDeadlineStrip();
+            });
+        });
+
+        loadDeadlineStrip();
     });
+
+    function loadDeadlineStrip() {
+        const stripEl = document.getElementById('calendarDeadlineStrip');
+        const countEl = document.getElementById('calendarUpcomingCount');
+        if (!stripEl) return;
+
+        const params = new URLSearchParams({ mode: 'upcoming' });
+        if (currentCategoryFilter) params.set('category', currentCategoryFilter);
+
+        fetch(`/calendar/events?${params.toString()}`)
+            .then(res => res.json())
+            .then(events => {
+                const now = Date.now();
+                const upcoming = (events || [])
+                    .map(ev => ({ ...ev, ts: ev.start ? Date.parse(ev.start) : NaN }))
+                    .filter(ev => !Number.isNaN(ev.ts) && ev.ts >= now - 86400000)
+                    .sort((a, b) => a.ts - b.ts)
+                    .slice(0, 4);
+
+                if (countEl) {
+                    countEl.textContent = upcoming.length + ' Active';
+                }
+
+                stripEl.innerHTML = '';
+                if (!upcoming.length) {
+                    const col = document.createElement('div');
+                    col.className = 'col-12';
+                    const msg = document.createElement('div');
+                    msg.className = 'small text-secondary py-2';
+                    msg.textContent = 'No impending calendar deadlines detected. Use "Add Event" or import emails to schedule items.';
+                    col.appendChild(msg);
+                    stripEl.appendChild(col);
+                    return;
+                }
+
+                upcoming.forEach(ev => {
+                    const col = document.createElement('div');
+                    col.className = 'col-sm-6 col-xl-3';
+
+                    const card = document.createElement('div');
+                    card.className = 'deadline-countdown-card h-100';
+                    card.style.cursor = 'pointer';
+                    card.addEventListener('click', () => openEventDetailModal(ev));
+
+                    const topRow = document.createElement('div');
+                    topRow.className = 'd-flex align-items-center justify-content-between gap-2 mb-2';
+
+                    const catSpan = document.createElement('span');
+                    catSpan.className = 'badge bg-primary';
+                    catSpan.textContent = (ev.extendedProps && ev.extendedProps.deadlineType) ||
+                                          (ev.extendedProps && ev.extendedProps.category) || 'Deadline';
+
+                    const diffHours = Math.round((ev.ts - now) / 3600000);
+                    const etaBadge = document.createElement('span');
+                    etaBadge.className = 'small fw-semibold tabular-nums ' + (diffHours <= 48 ? 'text-danger' : 'text-info');
+                    if (diffHours <= 0) {
+                        etaBadge.textContent = 'Due Today';
+                    } else if (diffHours < 48) {
+                        etaBadge.textContent = diffHours + 'h left';
+                    } else {
+                        etaBadge.textContent = Math.ceil(diffHours / 24) + 'd left';
+                    }
+
+                    topRow.appendChild(catSpan);
+                    topRow.appendChild(etaBadge);
+                    card.appendChild(topRow);
+
+                    const titleEl = document.createElement('div');
+                    titleEl.className = 'fw-semibold text-body small text-truncate mb-1';
+                    titleEl.title = ev.title || '';
+                    titleEl.textContent = ev.title || 'Deadline';
+                    card.appendChild(titleEl);
+
+                    if (ev.extendedProps && ev.extendedProps.emailSubject) {
+                        const emailLink = document.createElement('a');
+                        emailLink.className = 'text-primary text-decoration-none text-truncate d-block mb-1';
+                        emailLink.style.fontSize = '0.72rem';
+                        emailLink.href = ev.extendedProps.emailUrl || '#';
+                        emailLink.addEventListener('click', e => e.stopPropagation());
+                        const icon = document.createElement('i');
+                        icon.className = 'bi bi-envelope me-1';
+                        emailLink.appendChild(icon);
+                        emailLink.appendChild(document.createTextNode(ev.extendedProps.emailSubject));
+                        card.appendChild(emailLink);
+                    }
+
+                    const dateEl = document.createElement('small');
+                    dateEl.className = 'text-secondary d-block tabular-nums';
+                    dateEl.style.fontSize = '0.73rem';
+                    dateEl.textContent = new Date(ev.ts).toLocaleString(undefined, {
+                        month: 'short',
+                        day: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                    card.appendChild(dateEl);
+
+                    col.appendChild(card);
+                    stripEl.appendChild(col);
+                });
+            })
+            .catch(() => {
+                stripEl.innerHTML = '';
+            });
+    }
 </script>
 {% endblock %}

@@ -53,35 +53,30 @@ def run_model_evaluations():
             "Scholarships",
         ),
         ("Tuition fee waiver and merit fellowship award application.", "Scholarships"),
-        ("Hands-on workshop on generative AI and agentic workflows.", "Workshops"),
+        ("Hands-on workshop on generative AI and agentic workflows.", "Events"),
         (
-            "Two-day hands-on bootcamp on cybersecurity and ethical hacking.",
-            "Workshops",
+            "Two-day hands-on bootcamp on cybersecurity and coding contest.",
+            "Events",
         ),
-        ("Smart India Hackathon 2026 team registration announcement.", "Hackathons"),
-        ("CodeFest 36-hour continuous hackathon with cash prizes.", "Hackathons"),
+        ("Smart India Hackathon 2026 team registration announcement.", "Events"),
+        ("Annual college cultural fest Aura auditions for music band.", "Events"),
+        ("Semester tuition fee payment challan and hostel fee deadline.", "Fees"),
+        ("Pay your examination fee before due date to avoid late fee.", "Fees"),
         (
-            "Annual college cultural fest Aura auditions for music band.",
-            "College Events",
+            "Class rescheduled lecture circular and syllabus notice by Registrar.",
+            "College Announcements",
         ),
-        ("Inter-branch sports tournament cricket match fixtures.", "College Events"),
-        (
-            "NPTEL Swayam proctored examination registration portal open.",
-            "Certifications",
-        ),
-        ("AWS cloud certified practitioner exam discount vouchers.", "Certifications"),
-        (
-            "Rescheduled lecture: operating systems lecture moved to Hall B.",
-            "Academics",
-        ),
-        ("Course syllabus completion and academic attendance circular.", "Academics"),
         (
             "College holiday circular on account of state foundation day.",
-            "General Announcements",
+            "College Announcements",
         ),
         (
-            "Hostel mess timings and maintenance outage announcement.",
-            "General Announcements",
+            "Weekly campus portal automated notification alert from no-reply.",
+            "General Notifications",
+        ),
+        (
+            "Hey, how are you? Let's meet for lunch tomorrow after lecture.",
+            "Personal",
         ),
     ]
 

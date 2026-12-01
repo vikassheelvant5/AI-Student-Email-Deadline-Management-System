@@ -1,29 +1,45 @@
 {% extends "base.html" %}
 
 {% block title %}{{ group.title }} - Student AI{% endblock %}
-{% block header_title %}Grouped Email Thread & Timeline{% endblock %}
+{% block header_title %}Grouped Email Thread &amp; Timeline{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <a href="{{ url_for('groups.index') }}" class="btn btn-sm btn-outline-secondary">
         <i class="bi bi-arrow-left"></i> Back to Email Groups
     </a>
 
-    <button class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#editGroupModal">
-        <i class="bi bi-pencil"></i> Rename / Edit Group
-    </button>
+    <div class="d-flex align-items-center gap-2">
+        <button class="btn btn-sm btn-outline-primary" type="button" id="toggleAllBodiesBtn" onclick="toggleAllGroupEmails()">
+            <i class="bi bi-envelope-open me-1"></i> Expand All Emails
+        </button>
+        <button class="btn btn-sm btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#editGroupModal">
+            <i class="bi bi-pencil"></i> Edit Group
+        </button>
+        <form method="POST" action="{{ url_for('groups.delete_group', group_id=group.id) }}" class="d-inline"
+            onsubmit="return confirm('Delete this group? Emails themselves will not be deleted.');">
+            <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
+        </form>
+    </div>
 </div>
 
 <!-- Group Header Card -->
 <div class="card p-4 mb-4">
-    <div class="d-flex justify-content-between align-items-start mb-2">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-3">
         <div>
-            <span class="badge bg-primary-subtle text-primary mb-2">{{ group.category }}</span>
+            <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
+                <span class="badge bg-primary-subtle text-primary">{{ group.category }}</span>
+                {% if latest_activity %}
+                <span class="small text-secondary">
+                    <i class="bi bi-clock-history me-1"></i>Latest activity: {{ latest_activity.strftime('%b %d, %Y %I:%M %p') }}
+                </span>
+                {% endif %}
+            </div>
             <h4 class="fw-bold mb-1">{{ group.title }}</h4>
             <p class="text-secondary small mb-0">{{ group.summary or group.description }}</p>
         </div>
         <span class="badge bg-secondary-subtle text-secondary rounded-pill fs-6">
-            {{ emails|length }} Connected Emails
+            {{ emails|length }} Connected Email{{ '' if emails|length == 1 else 's' }}
         </span>
     </div>
 </div>
@@ -41,8 +57,10 @@
                 {% for d in deadlines %}
                 <div class="p-2 border rounded-3 bg-body-tertiary">
                     <span class="badge bg-danger-subtle text-danger small mb-1">{{ d.type }}</span>
-                    <h6 class="fw-semibold small text-body mb-0">{{ d.formatted_date or d.raw_text }}</h6>
-                    <small class="text-secondary font-monospace" style="font-size: 0.72rem;">"{{ d.context[:80] }}..."</small>
+                    <h6 class="fw-semibold small text-body mb-0">{{ d.label or 'Deadline' }}</h6>
+                    {% if d.context %}
+                    <small class="text-secondary font-monospace d-block" style="font-size: 0.72rem;">"{{ d.context }}"</small>
+                    {% endif %}
                 </div>
                 {% endfor %}
             </div>
@@ -71,43 +89,52 @@
         </div>
     </div>
 
-    <!-- Right: Chronological Timeline of Emails -->
+    <!-- Right: Chronological Timeline of All Emails in Group -->
     <div class="col-lg-7">
         <div class="card p-3">
             <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
-                <i class="bi bi-clock-history text-primary"></i> Thread Progression Timeline
+                <i class="bi bi-clock-history text-primary"></i> All Group Emails ({{ emails|length }})
             </h6>
 
             {% if emails %}
             <div class="position-relative ps-4" style="border-left: 2px solid var(--bs-border-color);">
                 {% for email in emails %}
                 <div class="mb-4 position-relative">
-                    <!-- Timeline Node Icon -->
                     <div class="position-absolute rounded-circle bg-primary text-white d-flex align-items-center justify-content-center shadow-sm" style="width: 22px; height: 22px; left: -36px; top: 2px; font-size: 0.65rem;">
                         {{ loop.index }}
                     </div>
 
                     <div class="card p-3 bg-body-tertiary border">
-                        <div class="d-flex justify-content-between align-items-start mb-1">
+                        <div class="d-flex justify-content-between align-items-start mb-1 gap-2">
                             <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="fw-bold text-body text-decoration-none hover-primary small">
                                 {{ email.subject }}
                             </a>
                             <span class="badge badge-priority-{{ email.priority|lower }}" style="font-size: 0.68rem;">{{ email.priority }}</span>
                         </div>
                         <div class="text-secondary small mb-2" style="font-size: 0.75rem;">
-                            <span><i class="bi bi-person"></i> {{ email.sender }}</span> &bull; 
-                            <span><i class="bi bi-clock"></i> {{ email.received_date.strftime('%b %d, %Y %I:%M %p') }}</span>
+                            <span><i class="bi bi-person"></i> {{ email.sender }}</span> &bull;
+                            <span><i class="bi bi-clock"></i> {{ email.received_date.strftime('%b %d, %Y %I:%M %p') if email.received_date else '' }}</span>
+                            {% if email.gmail_thread_id %}
+                            &bull; <span class="font-monospace" style="font-size: 0.68rem;">Thread {{ email.gmail_thread_id[:10] }}</span>
+                            {% endif %}
                         </div>
                         <p class="small text-secondary mb-2" style="font-size: 0.82rem;">
                             {% if email.summaries %}
                                 {{ email.summaries[0].short_summary }}
                             {% else %}
-                                {{ email.body[:150] }}...
+                                {{ email.body[:160] }}{% if email.body|length > 160 %}...{% endif %}
                             {% endif %}
                         </p>
-                        <div class="text-end">
+                        <div class="collapse group-email-body mb-2" id="groupEmailBody-{{ email.id }}">
+                            <div class="p-2 rounded bg-body border small" style="white-space: pre-wrap; max-height: 260px; overflow-y: auto;">{{ email.body }}</div>
+                        </div>
+                        <div class="d-flex justify-content-end gap-2">
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;"
+                                data-bs-toggle="collapse" data-bs-target="#groupEmailBody-{{ email.id }}">
+                                Read Full Message
+                            </button>
                             <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="btn btn-sm btn-outline-primary py-0 px-2" style="font-size: 0.75rem;">
-                                Review Full Email <i class="bi bi-chevron-right"></i>
+                                Open Detail View <i class="bi bi-chevron-right"></i>
                             </a>
                         </div>
                     </div>
@@ -146,4 +173,25 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+let allExpanded = false;
+function toggleAllGroupEmails() {
+    const panels = document.querySelectorAll('.group-email-body');
+    const btn = document.getElementById('toggleAllBodiesBtn');
+    allExpanded = !allExpanded;
+    panels.forEach(el => {
+        const inst = bootstrap.Collapse.getOrCreateInstance(el, { toggle: false });
+        if (allExpanded) inst.show();
+        else inst.hide();
+    });
+    if (btn) {
+        btn.innerHTML = allExpanded
+            ? '<i class="bi bi-arrows-collapse me-1"></i> Collapse All Emails'
+            : '<i class="bi bi-envelope-open me-1"></i> Expand All Emails';
+    }
+}
+</script>
 {% endblock %}

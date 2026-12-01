@@ -4,15 +4,40 @@
 {% block header_title %}Intelligent Related Email Groups{% endblock %}
 
 {% block content %}
+{% if tracked_job %}
+<div class="card p-3 mb-4 border-primary-subtle shadow-sm" id="bgGroupMonitorCard"
+    data-job-id="{{ tracked_job.id }}"
+    data-job-status="{{ tracked_job.status }}"
+    data-job-percent="{{ tracked_job.percent }}"
+    data-status-url="{{ url_for('jobs.job_status', job_id=tracked_job.id) }}"
+    data-complete-url="{{ url_for('groups.index') }}">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex align-items-center gap-2">
+            <span
+                class="badge {% if tracked_job.status == 'completed' %}bg-success{% elif tracked_job.status == 'failed' %}bg-danger{% else %}bg-primary{% endif %}"
+                id="bgGroupBadge">{{ tracked_job.status|upper }}</span>
+            <span class="fw-semibold small text-body" id="bgGroupStage">{{ tracked_job.stage_text }}</span>
+        </div>
+        <span class="small text-secondary tabular-nums" id="bgGroupCount">{{ tracked_job.processed_items }} / {{
+            tracked_job.total_items }}</span>
+    </div>
+    <div class="progress" style="height: 8px;">
+        <div class="progress-bar progress-bar-striped progress-bar-animated" id="bgGroupBar" role="progressbar"></div>
+    </div>
+</div>
+{% endif %}
+
 <div class="card p-4 mb-4">
     <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
         <div>
-            <h5 class="fw-bold mb-1">Semantic Conversation Clustering</h5>
-            <p class="text-secondary small mb-0">Our AI uses Sentence Transformers and cosine similarity to automatically connect multi-email threads (e.g. Placement Announcements, Aptitude Tests, Interview Schedules).</p>
+            <h5 class="fw-bold mb-1">Smart Email Clustering</h5>
+            <p class="text-secondary small mb-0">Groups related emails using subject similarity, sender identity,
+                Gmail thread IDs, and semantic similarity (e.g. Placement Drives, Assignments, Examinations,
+                Scholarships, and Internships).</p>
         </div>
         <form method="POST" action="{{ url_for('groups.auto_group') }}">
             <button type="submit" class="btn btn-primary d-flex align-items-center gap-2 shadow-sm">
-                <i class="bi bi-diagram-3-fill"></i> Discover & Group Related Emails
+                <i class="bi bi-diagram-3-fill"></i> Discover &amp; Group Related Emails
             </button>
         </form>
     </div>
@@ -21,17 +46,20 @@
 {% if groups %}
 <div class="row g-3">
     {% for g in groups %}
+    {% set latest_dt = latest_activity.get(g.id) if latest_activity is defined else g.created_at %}
+    {% set cnt = member_counts.get(g.id, 0) if member_counts is defined else (g.members|length) %}
     <div class="col-md-6 col-lg-4">
         <div class="card h-100 p-3">
             <div class="d-flex justify-content-between align-items-start mb-2">
                 <span class="badge bg-primary-subtle text-primary">{{ g.category }}</span>
-                <span class="badge bg-secondary-subtle text-secondary rounded-pill">
-                    <i class="bi bi-envelope"></i> {{ g.members|length }} emails
+                <span class="badge bg-secondary-subtle text-secondary rounded-pill tabular-nums">
+                    <i class="bi bi-envelope me-1"></i>{{ cnt }} email{{ '' if cnt == 1 else 's' }}
                 </span>
             </div>
 
             <h6 class="fw-bold text-body mb-2">
-                <a href="{{ url_for('groups.detail', group_id=g.id) }}" class="text-body text-decoration-none hover-primary">
+                <a href="{{ url_for('groups.detail', group_id=g.id) }}"
+                    class="text-body text-decoration-none hover-primary">
                     {{ g.title }}
                 </a>
             </h6>
@@ -40,21 +68,40 @@
                 {{ g.summary or g.description }}
             </p>
 
-            <div class="border-top pt-2 mt-auto d-flex justify-content-between align-items-center">
-                <small class="text-secondary" style="font-size: 0.72rem;">Created: {{ g.created_at.strftime('%b %d, %Y') }}</small>
-                <a href="{{ url_for('groups.detail', group_id=g.id) }}" class="small fw-semibold text-primary text-decoration-none">
-                    View Thread Timeline <i class="bi bi-arrow-right"></i>
+            <div class="border-top pt-2 mt-auto d-flex justify-content-between align-items-center gap-2">
+                <small class="text-secondary" style="font-size: 0.72rem;" title="Latest email activity">
+                    <i class="bi bi-clock-history me-1"></i>Latest:
+                    {{ latest_dt.strftime('%b %d, %Y %I:%M %p') if latest_dt else g.created_at.strftime('%b %d, %Y') }}
+                </small>
+                <a href="{{ url_for('groups.detail', group_id=g.id) }}"
+                    class="btn btn-sm btn-outline-primary py-0 px-2 text-nowrap" style="font-size: 0.75rem;">
+                    Open All ({{ cnt }}) <i class="bi bi-arrow-right"></i>
                 </a>
             </div>
         </div>
     </div>
     {% endfor %}
 </div>
+{% if pagination and pagination.pages > 1 %}
+<div class="d-flex justify-content-between align-items-center mt-4 pt-3 border-top">
+    <small class="text-secondary tabular-nums">Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total
+        }} groups)</small>
+    <div class="btn-group btn-group-sm">
+        {% if pagination.has_prev %}
+        <a href="{{ url_for('groups.index', page=pagination.prev_num) }}" class="btn btn-outline-secondary">Previous</a>
+        {% endif %}
+        {% if pagination.has_next %}
+        <a href="{{ url_for('groups.index', page=pagination.next_num) }}" class="btn btn-outline-primary">Next</a>
+        {% endif %}
+    </div>
+</div>
+{% endif %}
 {% else %}
 <div class="card p-5 text-center">
     <i class="bi bi-collection display-5 text-secondary mb-3"></i>
     <h5 class="fw-semibold">No Email Groups Created Yet</h5>
-    <p class="text-secondary small mb-4">Click below to let our AI scan your uploaded emails and assemble connected conversation threads automatically.</p>
+    <p class="text-secondary small mb-4">Click below to scan your imported emails and assemble related
+        threads automatically.</p>
     <div>
         <form method="POST" action="{{ url_for('groups.auto_group') }}" class="d-inline">
             <button type="submit" class="btn btn-primary btn-sm">
@@ -64,4 +111,37 @@
     </div>
 </div>
 {% endif %}
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    const cardEl = document.getElementById('bgGroupMonitorCard');
+    const barEl = document.getElementById('bgGroupBar');
+    if (barEl && cardEl) {
+        const pct = Number(cardEl.dataset.jobPercent || 0);
+        barEl.style.width = `${pct}%`;
+    }
+    if (!cardEl || !window.appPerf) return;
+
+    const status = cardEl.dataset.jobStatus || '';
+    const jobId = Number(cardEl.dataset.jobId || 0);
+    const statusUrl = cardEl.dataset.statusUrl || '';
+    const completeUrl = cardEl.dataset.completeUrl || '';
+    if (jobId && statusUrl && (status === 'pending' || status === 'running')) {
+        window.appPerf.initBackgroundJobTracker({
+            jobId: jobId,
+            statusUrl: statusUrl,
+            barEl: barEl,
+            badgeEl: document.getElementById('bgGroupBadge'),
+            stageEl: document.getElementById('bgGroupStage'),
+            countEl: document.getElementById('bgGroupCount'),
+            cardEl: cardEl,
+            onComplete: () => setTimeout(() => {
+                if (completeUrl) window.location.href = completeUrl;
+            }, 900),
+        });
+    }
+});
+</script>
 {% endblock %}

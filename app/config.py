@@ -34,6 +34,7 @@ class Config:
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload
     ALLOWED_EXTENSIONS = {"txt", "eml", "csv", "png", "jpg", "jpeg"}
+    SEND_FILE_MAX_AGE_DEFAULT = 3600
 
     # Session & Cookie Security
     PERMANENT_SESSION_LIFETIME = timedelta(days=7)

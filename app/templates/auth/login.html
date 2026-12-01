@@ -2,16 +2,50 @@
 
 {% block title %}Log In - Student AI{% endblock %}
 
+{% block lib_threejs %}
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" defer></script>
+{% endblock %}
+
 {% block auth_content %}
-<div class="row justify-content-center">
-    <div class="col-md-5 col-lg-4">
-        <div class="card border-0 shadow-lg p-4 bg-body rounded-4">
+<div class="row justify-content-center align-items-center g-4">
+    <!-- Left Column: Neural Visualization & Editorial Highlight -->
+    <div class="col-lg-5 d-none d-lg-block">
+        <div class="card dribbble-hero-card p-4">
+            <div class="d-flex align-items-center gap-2 mb-3">
+                <span class="badge bg-success-subtle px-3 py-1">
+                    <span class="pulse-dot me-1"></span> StudentAI Neural Core
+                </span>
+            </div>
+            <h3 class="fw-bold mb-2 text-body">
+                Intelligent Email &amp; <span style="color: var(--color-accent);">Deadline OS</span>
+            </h3>
+            <p class="text-secondary mb-3">
+                Turn noisy university, exam, and placement emails into prioritized deadlines, grounded RAG answers, and smart study plans.
+            </p>
+            <div class="ai-brain-wrapper mb-3">
+                <div class="ai-brain-canvas-slot" data-ai-brain-stage aria-label="Floating 3D AI Brain"></div>
+                <div class="ai-orbit-badge">
+                    <span class="badge bg-body border text-body px-2 py-1">Three.js Neural Engine</span>
+                    <span class="badge bg-body border text-secondary px-2 py-1">OAuth + PKCE Ready</span>
+                </div>
+            </div>
+            <div class="d-flex flex-wrap gap-2 small">
+                <span class="badge bg-secondary-subtle px-2 py-1"><i class="bi bi-stars me-1"></i>AI Summarization</span>
+                <span class="badge bg-secondary-subtle px-2 py-1"><i class="bi bi-calendar3 me-1"></i>Deadline Radar</span>
+                <span class="badge bg-secondary-subtle px-2 py-1"><i class="bi bi-shield-check me-1"></i>Read-Only Gmail</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Right Column: Sign-In Card -->
+    <div class="col-md-7 col-lg-5 col-xl-4">
+        <div class="card p-4">
             <div class="text-center mb-4">
-                <div class="logo-box bg-primary text-white rounded-3 mx-auto p-2 d-flex align-items-center justify-content-center shadow-sm mb-2" style="width: 48px; height: 48px;">
+                <div class="logo-box mx-auto p-2 d-flex align-items-center justify-content-center mb-2" style="width: 48px; height: 48px;">
                     <i class="bi bi-mortarboard-fill fs-4"></i>
                 </div>
                 <h4 class="fw-bold mb-1">Student AI</h4>
-                <p class="text-secondary small">Smart Email & Deadline Management</p>
+                <p class="text-secondary small mb-0">Smart Email &amp; Deadline Management</p>
             </div>
 
             <!-- Supabase Auth: Sign in with Google -->

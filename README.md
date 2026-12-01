@@ -4,96 +4,66 @@
 [![Flask](https://img.shields.io/badge/Framework-Flask%203.1-black.svg)](https://flask.palletsprojects.com/)
 [![License](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
 [![AI/ML](https://img.shields.io/badge/AI%2FNLP-HuggingFace%20%7C%20Scikit--Learn-orange.svg)](https://huggingface.co/)
-[![Database](https://img.shields.io/badge/Database-MySQL%20%7C%20SQLite-blueviolet.svg)](https://www.sqlalchemy.org/)
+[![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20MySQL%20%7C%20PostgreSQL-blueviolet.svg)](https://www.sqlalchemy.org/)
 
-An enterprise-grade, full-stack student productivity platform designed for college and university students. The application utilizes Artificial Intelligence (AI), Machine Learning (ML), and Natural Language Processing (NLP) to convert unstructured, overwhelming campus emails into actionable summaries, calendar events, deadline reminders, placement eligibility determinations, and study schedules.
+An intelligent, full-stack student productivity platform designed for college and university students. **StudentAI** combines Artificial Intelligence (AI), Machine Learning (ML), Natural Language Processing (NLP), Retrieval-Augmented Generation (RAG), and official Gmail/Supabase integrations to turn unstructured campus emails into actionable summaries, calendar deadlines, reminders, email groups, placement eligibility checks, and personalized study schedules.
 
 ---
 
-## 🌟 Key Functional Modules
+## 🌟 Main Features
 
 1. **Central Student Command Dashboard**
-   - Live metrics: Total emails processed, unread items, high-priority alerts, pending tasks, overdue items, upcoming 7-day deadlines, active placement drives, and scholarship schemes.
-   - Interactive Chart.js visualizations for category distribution and priority matrix.
-   - Dynamic real-time productivity statistics and completion rate indicators.
+   - Displays live database metrics: total emails, unread emails, important emails, pending tasks, completed tasks, upcoming deadlines, overdue tasks, and recent notifications.
+   - Features an interactive **3D Neural Core** visualization alongside quick actions and live Charts.
 
 2. **Smart Email Management Engine**
-   - Supports manual text pasting, single and batch `.txt` and `.eml` RFC-822 file uploads, and bulk `.csv` imports.
-   - Real-time search by subject, sender, and content.
-   - Multi-parameter filtering by 12 academic categories and 4 priority tiers.
-   - Side-by-side display of original raw email content and AI-generated multi-format summaries.
+   - Supports manual text pasting, `.txt` and `.eml` RFC-822 file uploads, bulk `.csv` imports, and official Gmail API synchronization.
+   - Real-time search and filtering across **10 academic categories** and 4 priority tiers (`Critical`, `High`, `Medium`, `Low`).
+   - Side-by-side display of original email content and AI-generated structured summaries.
 
 3. **Multi-Format AI Email Summarization**
-   - Generates four distinct summary formats:
-     1. **Short Summary:** 1–2 crisp sentences capturing core instructions.
-     2. **Detailed Summary:** Comprehensive context with structured rationale.
-     3. **Important Points:** Bulleted key guidelines, rules, and penalties.
-     4. **Action Items:** Concrete, imperative steps required of the student.
-   - Features Hugging Face Transformers (`BART-Large-CNN` / `DistilBART`) with an extractive TextRank fallback engine. Transparently displays model provenance.
+   - Produces **Short Summary**, **Detailed Summary**, **Important Points**, and **Action Items** for every processed email.
+   - Supports Hugging Face Transformers (`facebook/bart-large-cnn`) with a fast extractive NLP fallback engine (`USE_TRANSFORMERS=false` by default).
 
-4. **Intelligent Email Classification (12 Academic Categories)**
-   - Automatically categorizes emails into: `Academics`, `Assignments`, `Examinations`, `Placements`, `Internships`, `Scholarships`, `Workshops`, `Hackathons`, `College Events`, `Certifications`, `General Announcements`, and `Others`.
-   - Hybrid architecture combining TF-IDF + Logistic Regression with domain keyword heuristics.
-   - Allows students to manually override and correct categories.
+4. **Intelligent Email Classification (10 Academic Categories)**
+   - Automatically classifies emails into: `Assignments`, `Examinations`, `Placements`, `Internships`, `Scholarships`, `College Announcements`, `Events`, `Fees`, `General Notifications`, and `Personal`.
+   - Hybrid architecture combining TF-IDF + Logistic Regression with domain keyword rules and manual override support.
 
-5. **Context-Aware Priority Detection with Explainability**
-   - Classifies urgency into `Critical`, `High`, `Medium`, and `Low`.
-   - Evaluates deadline proximity (under 48 hours boosts priority), consequence of missing deadlines, category stakes, and required action items.
-   - **Explainability Badge:** Transparently explains *why* the priority was assigned (e.g., *"Deadline within 24 hours and involves critical placement test registration"*).
+5. **Context-Aware Priority Detection & Deadline Extraction**
+   - Scores urgency using deadline proximity, consequences of missed deadlines, category importance, and required action items with explainability reasons.
+   - Extracts submission deadlines, exam dates, registration cutoffs, and natural-language time expressions using `dateparser` and structured rules.
 
-6. **Deadline & Action Item Extraction**
-   - Identifies submission deadlines, exam dates, registration deadlines, and event sessions.
-   - Distinguishes event/session dates from actual submission cutoff deadlines.
-   - Resolves natural language date expressions (e.g., *"this Friday by 11:59 PM"*, *"tomorrow at 5 PM"*).
-   - Flags ambiguous dates for student verification.
+6. **Smart Kanban & Task Management**
+   - Interactive Kanban board with `Pending`, `In Progress`, `Completed`, and `Overdue` columns, search/filtering, one-click task creation from extracted action items, and automatic overdue tracking.
 
-7. **Smart Kanban & Task Management**
-   - Interactive Kanban board featuring 4 status columns: `Pending`, `In Progress`, `Completed`, and `Overdue`.
-   - Drag-and-drop or one-click status transitions.
-   - Automatic overdue status tracking.
-   - One-click task conversion from extracted email action items.
+7. **Interactive Deadline Calendar & Automated Reminders**
+   - Integrated `FullCalendar.js` calendar with month, week, and list/day views linked directly to source tasks and emails.
+   - Persistent `APScheduler` background jobs trigger **7-day**, **3-day**, **1-day**, **same-day**, and **overdue** notifications plus optional SMTP email alerts.
 
-8. **Automated Deadline Reminder Scheduler**
-   - Persistent background monitoring using `APScheduler`.
-   - Automated triggers for: **7-day**, **3-day**, **1-day (24h)**, **same-day (12h)**, and **overdue** alerts.
-   - In-app notification center, unread polling badge, and optional SMTP email dispatch.
+8. **Semantic & Thread-Based Email Grouping**
+   - Groups related emails (e.g., *Infosys Placement Drive*, *Python Assignments*, *Semester Examination*, *Scholarship Notifications*) using Gmail `threadId`, subject similarity, sender matching, and semantic embedding similarity.
+   - Displays group names, email counts, latest activity timestamps, and opens all emails belonging to each group.
 
-9. **Interactive Smart Deadline Calendar**
-   - Integrated `FullCalendar.js` supporting month, week, and day grid views.
-   - Category-coded color tags and interactive event modals with links to source emails.
+9. **Grounded RAG AI Email Assistant**
+   - Answers natural language student queries grounded strictly in the logged-in user's own emails, including latest email queries, with clickable source email citations.
 
-10. **Semantic Related Email Grouping**
-    - Clusters multi-message threads (e.g., *TCS Campus Drive Announcement* &rarr; *Eligibility List* &rarr; *Aptitude Test Link* &rarr; *Interview Schedule*).
-    - Assembles chronological progression timelines, aggregate action items, and thread-level summaries.
+10. **Placement Eligibility Checker**
+    - Uses the student's academic profile (**CGPA**, **Branch**, **Graduation Year**, **Current Semester**, and **Active Backlogs**) to evaluate extracted criteria from placement emails.
+    - Reports **Eligible**, **Not Eligible**, or **Needs Verification** with transparent criteria breakdowns without fabricating missing requirements.
 
-11. **Grounded RAG AI Email Assistant**
-    - Natural language question answering strictly grounded in the student's emails.
-    - User-level data isolation guarantees privacy.
-    - Cites source emails with direct navigation links.
+11. **Smart Study & Task Planner**
+    - Allows students to manage subjects and topics, track topic completion, view upcoming exams and assignment deadlines, create daily study plans, set targets, and generate or edit AI-suggested study schedules.
 
-12. **Placement Eligibility Checker**
-    - Matches student profile (Degree, Branch, CGPA, Backlogs, Graduation Year) against extracted criteria from recruitment emails.
-    - Outputs `Eligible`, `Not Eligible`, or `Needs Verification` with detailed reasons per criterion.
+12. **Analytics, Profile & Application Settings**
+    - **Analytics:** Interactive Chart.js dashboards for emails by category, priority distribution, weekly email activity, completed vs. pending tasks, upcoming vs. overdue deadlines, placement/internship opportunities, and scholarship notifications.
+    - **Profile & Settings:** Manage personal/academic profile details, notification intervals, Gmail sync preferences, and account settings.
 
-13. **Smart Study & Task Planner**
-    - Generates balanced daily and weekly study sessions (Morning Focus, Afternoon Productive, Evening Review).
-    - Allocates workload by deadline urgency and priority while preventing post-deadline scheduling.
+13. **Supabase Auth & Official Read-Only Gmail Integration**
+    - Optional one-click **Sign in with Google** via Supabase Auth (PKCE OAuth 2.0) reconciled cleanly with local `User` accounts.
+    - Separate read-only Gmail API OAuth 2.0 (`https://www.googleapis.com/auth/gmail.readonly`) with Fernet token encryption at rest, full mailbox pagination, resumable background sync jobs (`GmailSyncJob`), and `(user_id, gmail_message_id)` duplicate prevention.
 
 14. **Smart Reply Drafter**
-    - Generates contextual draft replies in `Formal`, `Polite`, or `Short & Professional` tones for faculty, placement officers, and coordinators.
-    - Explicitly safeguards student privacy: drafts are editable and never dispatched without consent.
-
-15. **Supabase Authentication (Sign in with Google — Identity Login)**
-    - **One-Click Google Login:** Students can log in or register seamlessly using their existing Gmail accounts via Supabase Auth PKCE OAuth 2.0.
-    - **Verified Email Account Reconciliation:** Automatically maps Supabase logins to isolated local `User` accounts without deleting existing emails or tasks.
-    - **Strict Separation of Permissions:** Supabase Auth strictly handles user identity authentication; Gmail mailbox read-only access requires a separate explicit Google OAuth consent.
-
-16. **Real Gmail Integration (Official Google OAuth 2.0, Full Sync & Resumability)**
-    - **Separate Read-Only Mailbox Permission:** Requests exclusively `https://www.googleapis.com/auth/gmail.readonly` after sign-in; zero ability to send, delete, archive, or modify emails.
-    - **Encrypted Token Storage:** Google OAuth access and refresh tokens are encrypted at rest on the Flask backend using Fernet (`AES-128-CBC + HMAC-SHA256`).
-    - **Full Mailbox Pagination Across All Folders:** Paginates through ALL existing emails across **Inbox, Sent, Archived, and normal custom labels** (not limited to 10 or 20).
-    - **Resumable Background Imports & Incremental Sync:** Checkpoints pagination tokens (`GmailSyncJob`) in SQLite/MySQL so interrupted imports can be paused and resumed cleanly, plus History API incremental delta syncs with strict `(user_id, gmail_message_id)` duplicate prevention.
-    - **Full AI Processing Pipeline:** Automatically runs imported emails through summarization, 12-class categorization, priority detection with explainability badges, deadline extraction, calendar sync, and task conversion.
+    - Generates editable contextual reply drafts (`Formal`, `Polite`, `Short & Professional`) without automatically sending emails.
 
 ---
 
@@ -101,242 +71,219 @@ An enterprise-grade, full-stack student productivity platform designed for colle
 
 | Layer | Technologies |
 | :--- | :--- |
-| **Backend** | Python 3.11+, Flask 3.1, Flask-SQLAlchemy, Flask-Login, Flask-WTF, Werkzeug |
-| **Frontend** | HTML5, CSS3, JavaScript (ES6+), Bootstrap 5.3, Bootstrap Icons, Chart.js 4.4, FullCalendar.js 6.1 |
-| **Database** | MySQL (Primary Production), SQLite (Development & Fallback) |
-| **AI / NLP** | Hugging Face Transformers (`BART`), Scikit-Learn (`TF-IDF`, `LogisticRegression`), Dateparser, Regex NLP |
-| **Scheduling** | APScheduler (Advanced Python Scheduler) |
-| **Security** | PBKDF2 Password Hashing, Session Protection, CSRF Defense, User-Level Query Scoping |
+| **Backend** | Python 3.11+, Flask 3.1, Flask-SQLAlchemy, Flask-Login, Flask-WTF, Gunicorn |
+| **Frontend** | HTML5, CSS3, JavaScript (ES6+), Bootstrap 5.3, Chart.js 4.4, FullCalendar.js 6.1, Three.js |
+| **Database** | SQLite (Development & Local Default), MySQL / PostgreSQL via SQLAlchemy |
+| **AI / NLP** | Hugging Face Transformers (`BART`), Sentence-Transformers, Scikit-Learn (`TF-IDF`, `LogisticRegression`), `dateparser` |
+| **Auth & Cloud APIs** | Supabase Auth (PKCE OAuth 2.0), Google Gmail API (`google-api-python-client`), Fernet (`cryptography`) |
+| **Scheduling & Testing** | APScheduler, `unittest` / `pytest`, Ruff, Flake8 |
 
 ---
 
-## 🗄️ Relational Database Architecture
+## 📂 Project Folder Structure
 
-```mermaid
-erDiagram
-    USERS ||--o{ EMAILS : owns
-    USERS ||--o{ TASKS : owns
-    USERS ||--o{ NOTIFICATIONS : receives
-    USERS ||--|| USER_PROFILES : has
-    USERS ||--|| USER_SETTINGS : configures
-    USERS ||--o{ EMAIL_GROUPS : organizes
-    USERS ||--o| GMAIL_CONNECTIONS : links
-    EMAILS ||--o{ EMAIL_SUMMARIES : has
-    EMAILS ||--o{ TASKS : generates
-    EMAILS ||--o{ PLACEMENT_REQUIREMENTS : extracts
-    TASKS ||--o{ NOTIFICATIONS : triggers
-    TASKS ||--o| CALENDAR_EVENTS : syncs
+```text
+AI_Student_Email_System/
+├── app/
+│   ├── __init__.py                   # Flask app factory, extensions, and blueprint registration
+│   ├── config.py                     # Development, Testing, and Production configuration
+│   ├── models/
+│   │   └── __init__.py               # SQLAlchemy models (User, Email, Task, Group, StudyPlan, GmailConnection, etc.)
+│   ├── routes/
+│   │   ├── __init__.py               # Route package marker
+│   │   ├── analytics.py              # Analytics charts & metrics
+│   │   ├── api.py                    # JSON API endpoints
+│   │   ├── auth.py                   # Login, registration, password reset, Supabase callback, profile
+│   │   ├── calendar.py               # Deadline calendar endpoints
+│   │   ├── chat.py                   # Grounded RAG AI assistant routes
+│   │   ├── dashboard.py              # Central dashboard view & live stats
+│   │   ├── emails.py                 # Email upload, list, detail, summaries & reply drafts
+│   │   ├── gmail.py                  # Google Gmail OAuth 2.0 & sync routes
+│   │   ├── groups.py                 # Email grouping routes
+│   │   ├── jobs.py                   # Background sync job status polling
+│   │   ├── placement.py              # Placement eligibility checker routes
+│   │   ├── planner.py                # Study planner subjects, topics & AI schedules
+│   │   ├── reminders.py              # Notifications & reminder center
+│   │   ├── settings.py               # Account, notification & app settings
+│   │   └── tasks.py                  # Kanban board & task CRUD
+│   ├── services/
+│   │   ├── ai_nlp_service.py         # Summarization, 10-class classification, priority & criteria NLP
+│   │   ├── background_jobs.py        # Background job executor for sync & processing
+│   │   ├── cache_service.py          # Lightweight response/metrics caching
+│   │   ├── crypto_service.py         # Fernet encryption for stored OAuth tokens
+│   │   ├── email_parser.py           # .txt, .eml, .csv & raw email parser
+│   │   ├── email_pipeline.py         # End-to-end email AI processing pipeline
+│   │   ├── gmail_service.py          # Gmail API OAuth, full/incremental sync & pagination
+│   │   ├── rag_service.py            # Grounded retrieval-augmented email QA
+│   │   ├── scheduler_service.py      # APScheduler reminder & background sync jobs
+│   │   ├── supabase_auth_service.py  # Supabase Auth PKCE Google Sign-In helper
+│   │   └── task_maintenance.py       # Overdue detection & deadline maintenance
+│   ├── static/
+│   │   ├── css/style.css             # Application styling & design tokens
+│   │   └── js/
+│   │       ├── ai-brain-3d.js        # Three.js interactive 3D neural core stage
+│   │       └── main.js               # Client UI helpers, charts & toast notifications
+│   └── templates/                    # Jinja2 HTML views for all modules
+├── docs/
+│   └── dribbble-components.md        # UI design token & component reference
+├── scripts/
+│   ├── migrate_db.py                 # Safe schema migration helper
+│   └── seed_data.py                  # Sample student dataset generator
+├── tests/                            # Unit, integration, AI, RAG, sync & performance suites
+├── uploads/
+│   └── .gitkeep                      # Upload directory placeholder (user uploads ignored by Git)
+├── .env.example                      # Safe placeholder environment template
+├── .flake8                           # Flake8 configuration
+├── .gitignore                        # Excludes .env, DBs, tokens, caches & venvs
+├── pyproject.toml                    # Ruff & Python project configuration
+├── requirements.txt                  # Python dependencies (including Gunicorn)
+├── run.py                            # Local Flask entry point & Gunicorn target (`run:app`)
+└── README.md                         # Project documentation
 ```
 
 ---
 
-## 🚀 Quickstart & Windows Setup Guide
+## 🚀 Installation Instructions
 
 ### 1. Prerequisites
-- Python 3.10+ installed ([python.org](https://www.python.org/downloads/))
+- Python 3.11+ installed ([python.org](https://www.python.org/downloads/))
 - Git installed
 
-### 2. Clone Repository
-```powershell
-git clone https://github.com/your-username/AI_Student_Email_System.git
-cd AI_Student_Email_System
+### 2. Clone the Repository
+```bash
+git clone https://github.com/<your-username>/AI-Student-Email-Deadline-Management-System.git
+cd AI-Student-Email-Deadline-Management-System
 ```
 
-### 3. Create and Activate Virtual Environment
+### 3. Create & Activate a Virtual Environment
+
+**Windows (PowerShell):**
 ```powershell
 python -m venv venv
 .\venv\Scripts\Activate.ps1
 ```
 
+**macOS / Linux:**
+```bash
+python3 -m venv venv
+source venv/bin/activate
+```
+
 ### 4. Install Dependencies
-```powershell
+```bash
 pip install -r requirements.txt
 ```
 
-### 5. Configure Environment Variables
-Copy `.env.example` to `.env`:
+---
+
+## ⚙️ Environment Variable Setup
+
+Copy `.env.example` to `.env` and fill in your own values (**never commit `.env` or credential JSON files**):
+
 ```powershell
 Copy-Item .env.example .env
 ```
-*(The default configuration uses SQLite out of the box. To connect to MySQL, set `DATABASE_URL=mysql+pymysql://username:password@localhost:3306/student_email_db` in `.env`)*
 
-### 6. Seed Demo Synthetic Dataset
-Run the seed script to populate realistic college emails, placement drives, tasks, and notifications:
-```powershell
-python scripts/seed_data.py
+```env
+# Flask Core Settings
+SECRET_KEY=<your-random-secret-key>
+FLASK_ENV=development
+HOST=127.0.0.1
+PORT=5000
+FLASK_DEBUG=true
+
+# Database (SQLite default; or set PostgreSQL/MySQL URL)
+DATABASE_URL=sqlite:///student_email_system.db
+
+# Background Scheduler & Optional SMTP Email Alerts
+SCHEDULER_API_ENABLED=false
+MAIL_SERVER=smtp.gmail.com
+MAIL_PORT=587
+MAIL_USE_TLS=true
+MAIL_USERNAME=<your-smtp-email@example.com>
+MAIL_PASSWORD=<your-smtp-app-password>
+MAIL_DEFAULT_SENDER=StudentAI Notifications <notifications@example.com>
+
+# AI / NLP Configuration (lightweight mode enabled by default)
+USE_TRANSFORMERS=false
+SUMMARIZATION_MODEL=facebook/bart-large-cnn
+EMBEDDING_MODEL=all-MiniLM-L6-v2
+
+# Official Google Gmail API OAuth 2.0 (Read-Only Mailbox Sync)
+GOOGLE_CLIENT_ID=<your-google-oauth-client-id.apps.googleusercontent.com>
+GOOGLE_CLIENT_SECRET=<your-google-oauth-client-secret>
+GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/gmail/callback
+GOOGLE_CLIENT_SECRETS_FILE=client_secret.json
+
+# Supabase Auth (Optional Sign in with Google Identity)
+SUPABASE_URL=https://<your-project-ref>.supabase.co
+SUPABASE_ANON_KEY=<your-supabase-anon-key>
+SUPABASE_JWT_SECRET=<your-supabase-jwt-secret>
+SUPABASE_REDIRECT_URI=http://127.0.0.1:5000/auth/supabase/callback
+
+# Dedicated Fernet Key for OAuth Token Encryption at Rest
+# Generate with: python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"
+TOKEN_ENCRYPTION_KEY=<your-base64-fernet-key>
 ```
-> **Default Demo Login:**
-> - **Username:** `student`
-> - **Password:** `student123`
 
-### 7. Run Application
-```powershell
-python run.py
-```
-Open your browser and navigate to: **[http://127.0.0.1:5000](http://127.0.0.1:5000)**
+---
 
-### 8. Configuring Supabase "Sign in with Google" (User Login)
-To enable one-click Sign in with Google via Supabase Auth:
+## 💻 Local Execution Instructions
 
-1. **Create a Supabase Project:** Go to [Supabase Dashboard](https://supabase.com/dashboard), create a project, and copy your **Project URL** and **anon public key** (*Project Settings > API*).
-2. **Enable Google Provider in Supabase Auth:**
-   - Under **Authentication > Providers > Google**, toggle Google enabled and enter your Web Client ID/Secret from Google Cloud Console.
-   - Copy Supabase's callback URL (e.g., `https://<your-ref>.supabase.co/auth/v1/callback`) and add it to **Authorized redirect URIs** in Google Cloud Console.
-3. **Allow Flask Callback Redirect:**
-   - In Supabase under **Authentication > URL Configuration > Redirect URLs**, add:
-     - `http://127.0.0.1:5000/auth/supabase/callback`
-     - `http://localhost:5000/auth/supabase/callback`
-4. **Configure `.env`:**
-   ```env
-   SUPABASE_URL=https://your-project-ref.supabase.co
-   SUPABASE_ANON_KEY=your_supabase_anon_key
-   ```
-
-### 9. Configuring Official Google Gmail API Integration (Separate Mailbox Access)
-*(Separate permission from Supabase login — grants read-only access to fetch Inbox, Sent, Archived, and normal labels.)*
-
-1. **Google Cloud Console Project Setup:**
-   - Go to [Google Cloud Console](https://console.cloud.google.com/).
-   - Create a new project (e.g., `Student-AI-Email-System`).
-   - Navigate to **APIs & Services > Library**, search for **Gmail API**, and click **Enable**.
-
-2. **Configure OAuth Consent Screen:**
-   - Go to **APIs & Services > OAuth consent screen**.
-   - Select User Type: **External** and click **Create**.
-   - On **Scopes**, add:
-     - `https://www.googleapis.com/auth/gmail.readonly`
-     - `https://www.googleapis.com/auth/userinfo.email`
-     - `openid`
-   - On **Test Users**, add your Gmail address (e.g. `yourname@gmail.com`).
-
-3. **Create OAuth 2.0 Client Credentials:**
-   - Go to **APIs & Services > Credentials > Create Credentials > OAuth client ID** (Web application).
-   - Add **Authorized redirect URIs**: `http://127.0.0.1:5000/gmail/callback` and `http://localhost:5000/gmail/callback`.
-
-4. **Provide Credentials in `.env` (or `client_secret.json`):**
-   ```env
-   GOOGLE_CLIENT_ID=your_client_id.apps.googleusercontent.com
-   GOOGLE_CLIENT_SECRET=your_client_secret
-   GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/gmail/callback
-   ```
-
-5. **Run Database Migration (Existing Databases Only):**
-   ```powershell
+1. **Initialize / Migrate the Local Database:**
+   ```bash
    python scripts/migrate_db.py
    ```
-
-6. **Connect & Sync in the Application:**
-   - Log in via **"Continue with Google"** (Supabase Auth) or local credentials.
-   - Click **"Connect Gmail Account"** to separately authorize read-only Gmail access.
-   - Click **"Full Sync (All Mail)"** to import ALL emails across Inbox, Sent, Archived, and labels in the background with resumable checkpoints and automatic incremental updates!
+2. *(Optional)* **Seed Sample Academic Data:**
+   ```bash
+   python scripts/seed_data.py
+   ```
+3. **Start the Development Server:**
+   ```bash
+   python run.py
+   ```
+   Open **[http://127.0.0.1:5000](http://127.0.0.1:5000)** in your browser.
+4. **Production WSGI Command (Gunicorn):**
+   ```bash
+   gunicorn --bind 0.0.0.0:${PORT:-5000} run:app
+   ```
 
 ---
 
-## 🧪 Testing and Empirical Evaluation
+## 🧪 Running Tests & Linters
 
-### Running Automated Test Suite
-To run all 9 integration and unit test modules (authentication, email parsing, AI extractions, tasks, calendar, RAG, eligibility, notifications):
-```powershell
-python tests/test_all.py
+```bash
+# Run test suite
+pytest tests/
+
+# Run linters
+ruff check .
+flake8 app tests scripts run.py
 ```
 
-### Running Model Benchmark Suite
-To generate the quantitative classification, extraction, and summarization metrics:
-```powershell
-python tests/evaluate_models.py
-```
+---
 
-### 📊 Measured Benchmark Results
-*(Empirically measured from `tests/evaluation_report.md` on the labeled academic corpus)*
+## 📸 Screenshots
 
-| Evaluation Metric | Measured Result |
+> *Add screenshots after capturing your local or deployed UI screens.*
+
+| Module | Preview |
 | :--- | :--- |
-| **Email Category Classification Accuracy** | **92.00%** |
-| **Weighted Precision** | **94.00%** |
-| **Weighted Recall** | **92.00%** |
-| **Weighted F1-Score** | **91.24%** |
-| **Deadline Extraction Accuracy** | **80.00%** |
-| **Summarization Compression Ratio** | **68.7% reduction** |
-
----
-
-## 📂 Project Directory Structure
-
-```text
-AI_Student_Email_System/
-├── app/
-│   ├── __init__.py               # Application factory & extension setup
-│   ├── config.py                 # Configuration classes (Dev, Test, Prod)
-│   ├── models/                   # Relational database models
-│   │   └── __init__.py           # User, Email, Task, Notification, PlacementReq, etc.
-│   ├── routes/                   # Blueprint route handlers
-│   │   ├── auth.py               # Authentication, Profile, Password reset
-│   │   ├── dashboard.py          # Central dashboard & metrics
-│   │   ├── emails.py             # Email upload, parsing, detail, replies
-│   │   ├── tasks.py              # Kanban & task management
-│   │   ├── calendar.py           # FullCalendar.js event endpoints
-│   │   ├── reminders.py          # Notifications & reminder settings
-│   │   ├── groups.py             # Semantic email thread clustering
-│   │   ├── chat.py               # Grounded RAG AI email assistant
-│   │   ├── placement.py          # Eligibility verification engine
-│   │   ├── planner.py            # AI study & task scheduler
-│   │   ├── analytics.py          # Dynamic productivity insights
-│   │   ├── gmail.py              # Official Google OAuth 2.0 & Gmail API routes
-│   │   └── api.py                # REST JSON API endpoints
-│   ├── services/                 # AI & NLP service layer
-│   │   ├── ai_nlp_service.py     # Summarizer, Classifier, Priority, RAG engine
-│   │   ├── crypto_service.py     # Fernet token encryption at rest
-│   │   ├── email_parser.py       # .txt, .eml, .csv & paste parser
-│   │   ├── email_pipeline.py     # Shared AI email/task/calendar processing helper
-│   │   ├── gmail_service.py      # Google OAuth2 & full/resumable Gmail sync
-│   │   ├── scheduler_service.py  # APScheduler deadline & incremental sync jobs
-│   │   └── supabase_auth_service.py # Supabase Auth PKCE Google Sign-In service
-│   ├── static/                   # Static assets
-│   │   ├── css/style.css         # Modern card & SaaS UI styles
-│   │   └── js/main.js            # Frontend interactivity
-│   └── templates/                # Jinja2 HTML templates
-│       ├── base.html             # Sleek sidebar layout & navigation
-│       ├── auth/                 # Login, Register, Forgot Password
-│       ├── dashboard/            # Central metric cards & charts
-│       ├── emails/               # List, Detail (Side-by-side), Upload
-│       ├── gmail/                # Connect landing, Setup guide & Inbox viewer
-│       ├── tasks/                # Kanban board & table view
-│       ├── calendar/             # FullCalendar view
-│       ├── reminders/            # Notification history & preferences
-│       ├── groups/               # Thread list & timeline progression
-│       ├── chat/                 # RAG AI assistant with source pills
-│       ├── placement/            # Placement criteria verification
-│       ├── planner/              # Study schedule time slots
-│       ├── analytics/            # Chart.js reports & AI insights
-│       └── profile/              # Academic details & password change
-├── scripts/
-│   ├── migrate_db.py             # Safe idempotent SQLite schema migration script
-│   └── seed_data.py              # Realistic synthetic academic email generator
-├── tests/
-│   ├── test_all.py               # Full test suite covering all modules
-│   ├── test_gmail.py             # Gmail OAuth, message parsing, and sync tests
-│   ├── evaluate_models.py        # Quantitative model benchmark script
-│   └── evaluation_report.md      # Auto-generated benchmark report
-├── uploads/                      # Uploaded file attachments storage
-├── .env.example                  # Environment variable configuration template
-├── .gitignore                    # Git ignore file
-├── requirements.txt              # Pinned Python package dependencies
-├── run.py                        # Application entry point
-└── README.md                     # Comprehensive documentation
-```
+| **Student Command Dashboard & 3D Neural Core** | `![Dashboard Screenshot](docs/screenshots/dashboard-placeholder.png)` |
+| **Gmail Sync & AI Email Summaries** | `![Email Summaries Screenshot](docs/screenshots/emails-placeholder.png)` |
+| **Smart Kanban Tasks & Deadline Calendar** | `![Calendar & Tasks Screenshot](docs/screenshots/calendar-tasks-placeholder.png)` |
+| **Placement Eligibility & Study Planner** | `![Placement & Planner Screenshot](docs/screenshots/placement-planner-placeholder.png)` |
+| **Grounded RAG Assistant & Analytics Charts** | `![RAG & Analytics Screenshot](docs/screenshots/rag-analytics-placeholder.png)` |
 
 ---
 
 ## 🔒 Security & Data Isolation
-- **Strict User-Level Scoping:** Every query enforces `user_id == current_user.id`. No student can access another student's emails, tasks, sync jobs, or Gmail connection.
-- **Two Separate OAuth Permissions:** Supabase Auth strictly verifies app sign-in identity using existing Gmail accounts; Gmail API mailbox access (`gmail.readonly`) is requested and stored separately.
-- **Encrypted Token Storage at Rest:** Google OAuth access/refresh tokens stored in the backend database are encrypted with Fernet symmetric encryption (`cryptography`).
-- **Minimum Privilege & Read-Only Guarantee:** Exclusively requests `https://www.googleapis.com/auth/gmail.readonly`. The system has zero capability to alter, send, archive, or delete messages in the user's Gmail inbox.
-- **Untrusted Content Sanitization:** Email bodies are treated as raw data; prompt injection protections are enforced in RAG answering.
-- **CSRF & Session Defense:** HTTPOnly and SameSite cookie policies prevent session hijacking and cross-site requests.
-- **Password Hashing:** Werkzeug PBKDF2 with SHA-256 salts.
+- **Strict User-Level Isolation:** Queries filter by authenticated `user_id` so users can only access their own emails, tasks, study plans, reminders, and Gmail connections.
+- **Read-Only Gmail Scope:** Uses `https://www.googleapis.com/auth/gmail.readonly` strictly after user consent.
+- **Encrypted OAuth Tokens:** Access and refresh tokens are encrypted at rest via `cryptography` Fernet encryption.
+- **Git Safety:** `.env`, `client_secret*.json`, `token*.json`, local SQLite databases (`*.db`, `*.sqlite*`), `instance/`, caches, and user uploads are excluded via `.gitignore`.
 
 ---
 
 ## 📄 License
-This project is open-source under the MIT License. Developed for academic excellence and student productivity.
+This project is released under the MIT License.

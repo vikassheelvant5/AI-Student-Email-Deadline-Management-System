@@ -2,7 +2,7 @@ import json
 import os
 import sys
 import unittest
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 
 # Add parent directory to path
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
@@ -145,7 +145,11 @@ class StudentAITestCase(unittest.TestCase):
                 "National merit scholarship renewal form submission deadline",
                 "Scholarships",
             ),
-            ("Smart India Hackathon internal round team registrations", "Hackathons"),
+            ("Smart India Hackathon internal round team registrations", "Events"),
+            ("Pay your semester tuition fee before Dec 15 via portal challan.", "Fees"),
+            ("College holiday circular: campus closed tomorrow per Registrar.", "College Announcements"),
+            ("Automated portal notification from no-reply: alert settings updated.", "General Notifications"),
+            ("Hey, how are you? Let's meet for coffee after class.", "Personal"),
         ]
         for text, expected in test_cases:
             pred = ai_engine.classify_email(text, subject=text[:30])
@@ -158,7 +162,7 @@ class StudentAITestCase(unittest.TestCase):
     # 5. Priority Detection Tests
     def test_priority_detection_with_explainability(self):
         # Immediate critical deadline test
-        now = datetime.utcnow()
+        now = datetime.now(timezone.utc)
         deadlines = [{"parsed_date": (now + timedelta(hours=24)).isoformat()}]
         prio, reason = ai_engine.detect_priority(
             "URGENT: Mandatory placement test registration closing tomorrow!",
@@ -197,7 +201,7 @@ class StudentAITestCase(unittest.TestCase):
         task = Task(
             user_id=self.user.id,
             title="Complete Lab Report",
-            due_date=datetime.utcnow() + timedelta(days=2),
+            due_date=datetime.now(timezone.utc) + timedelta(days=2),
             priority="High",
             category="Assignments",
             status="Pending",
@@ -212,7 +216,7 @@ class StudentAITestCase(unittest.TestCase):
 
         # Mark completed
         task.status = "Completed"
-        task.completed_at = datetime.utcnow()
+        task.completed_at = datetime.now(timezone.utc)
         db.session.commit()
         self.assertEqual(Task.query.get(task.id).status, "Completed")
         self.assertIsNotNone(task.completed_at)
@@ -257,6 +261,112 @@ class StudentAITestCase(unittest.TestCase):
         )
         self.assertIn("Hackathon", response["answer"])
         self.assertTrue(len(response["sources"]) >= 1)
+
+    # 10. Strict Dribbble Design System Consistency Across All Pages
+    def test_dribbble_design_system_consistent_across_all_routes(self):
+        # Public/Auth pages
+        for route in [
+            "/login",
+            "/register",
+            "/forgot-password",
+            "/auth/supabase/setup-guide",
+        ]:
+            res = self.client.get(route)
+            self.assertEqual(res.status_code, 200, f"Public route {route} failed")
+            self.assertIn(b'data-bs-theme="light"', res.data)
+            self.assertIn(b'data-design-system="dribbble"', res.data)
+            self.assertIn(b"ai-brain-3d.js", res.data)
+
+        login_res = self.client.get("/login")
+        self.assertIn(b"data-ai-brain-stage", login_res.data)
+        self.assertIn(b"dribbble-hero-card", login_res.data)
+
+        # Seed an email so detail & email list cards render cleanly
+        seeded_email = Email(
+            user_id=self.user.id,
+            subject="Midterm Exam Schedule",
+            sender="examcell@college.edu",
+            body="Midterm examination starts Dec 10, 2026 at 10:00 AM.",
+            category="Examinations",
+            priority="High",
+        )
+        db.session.add(seeded_email)
+        db.session.commit()
+
+        # Authenticate via real login route
+        auth_res = self.client.post(
+            "/login",
+            data={"login_id": "teststudent", "password": "testpass123"},
+            follow_redirects=True,
+        )
+        self.assertEqual(auth_res.status_code, 200)
+        self.assertIn(b"Student Command Dashboard", auth_res.data)
+
+        app_routes = [
+            "/dashboard",
+            "/emails/",
+            f"/emails/{seeded_email.id}",
+            "/emails/upload",
+            "/gmail/inbox",
+            "/gmail/guide",
+            "/tasks/",
+            "/calendar/",
+            "/reminders/",
+            "/groups/",
+            "/placement/",
+            "/planner/",
+            "/analytics/",
+            "/chat/",
+            "/profile",
+        ]
+        for route in app_routes:
+            res = self.client.get(route)
+            self.assertEqual(
+                res.status_code,
+                200,
+                f"App route {route} failed ({res.status_code} -> {res.location})",
+            )
+            self.assertIn(b'data-bs-theme="light"', res.data)
+            self.assertIn(b'data-design-system="dribbble"', res.data)
+            self.assertIn(b"ai-brain-3d.js", res.data)
+
+        emails_res = self.client.get("/emails/")
+        self.assertIn(b"dribbble-email-card", emails_res.data)
+
+        dash_res = self.client.get("/dashboard")
+        self.assertIn(b"data-ai-brain-stage", dash_res.data)
+        self.assertIn(b"dribbble-hero-card", dash_res.data)
+
+        cal_res = self.client.get("/calendar/")
+        self.assertIn(b"calendarDeadlineStrip", cal_res.data)
+
+        chat_res = self.client.get("/chat/")
+        self.assertIn(b"data-ai-brain-stage", chat_res.data)
+
+        # Verify restored holographic 3D Neural Core JS and stage assets
+        brain_js = self.client.get("/static/js/ai-brain-3d.js")
+        self.assertEqual(brain_js.status_code, 200)
+        self.assertIn(b"0x38bdf8", brain_js.data)
+        self.assertIn(b"0x7c3aed", brain_js.data)
+
+        css_res = self.client.get("/static/css/style.css")
+        self.assertEqual(css_res.status_code, 200)
+        self.assertIn(b"--color-text-primary: var(--color-1)", css_res.data)
+        self.assertIn(b"#F3F3F6", css_res.data)
+        self.assertIn(b"#C4F5FE", css_res.data)
+        self.assertIn(b"#727AC0", css_res.data)
+        self.assertIn(b".ai-brain-wrapper", css_res.data)
+        self.assertIn(b"rgba(124, 58, 237, 0.24)", css_res.data)
+        self.assertNotIn(b"#4DAA57", css_res.data)
+
+        js_res = self.client.get("/static/js/main.js")
+        self.assertEqual(js_res.status_code, 200)
+        self.assertIn(b"getDribbbleTokens", js_res.data)
+
+        # Surface palette variant toggle persists cleanly
+        toggle_res = self.client.post("/toggle-theme")
+        self.assertEqual(toggle_res.status_code, 200)
+        self.assertEqual(toggle_res.get_json()["status"], "ok")
 
 
 if __name__ == "__main__":

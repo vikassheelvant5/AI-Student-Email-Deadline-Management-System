@@ -1,0 +1,159 @@
+{% extends "base.html" %}
+
+{% block title %}Settings - Student AI{% endblock %}
+{% block header_title %}Account, Notification &amp; Application Settings{% endblock %}
+
+{% block content %}
+<div class="row g-4">
+    <!-- Account Settings -->
+    <div class="col-lg-6">
+        <div class="card p-4 mb-4">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-person-gear text-primary"></i> Account Settings
+            </h5>
+            <form method="POST" action="{{ url_for('settings.update_account') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Display Name</label>
+                    <input type="text" name="full_name" class="form-control form-control-sm"
+                        value="{{ current_user.full_name or current_user.username }}" required>
+                </div>
+                <div class="row g-2 mb-3">
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Username</label>
+                        <input type="text" class="form-control form-control-sm" value="{{ current_user.username }}" disabled>
+                    </div>
+                    <div class="col-md-6">
+                        <label class="form-label small fw-semibold text-secondary">Email Address</label>
+                        <input type="email" class="form-control form-control-sm" value="{{ current_user.email }}" disabled>
+                    </div>
+                </div>
+                <div class="d-flex justify-content-between align-items-center mb-3 p-2 rounded-3 bg-body-tertiary border small">
+                    <span class="text-secondary">Authentication Provider</span>
+                    <span class="badge bg-primary-subtle text-primary">
+                        {% if current_user.auth_provider == 'supabase_google' %}
+                            Supabase Google Auth
+                        {% elif current_user.auth_provider == 'both' %}
+                            Supabase Google + Password
+                        {% else %}
+                            Local Account
+                        {% endif %}
+                    </span>
+                </div>
+                <div class="d-flex gap-2 flex-wrap">
+                    <button type="submit" class="btn btn-primary btn-sm">Save Account</button>
+                    <a href="{{ url_for('auth.profile') }}" class="btn btn-outline-secondary btn-sm">
+                        <i class="bi bi-mortarboard me-1"></i>Edit Academic Profile &amp; Password
+                    </a>
+                </div>
+            </form>
+        </div>
+
+        <!-- Application Preferences -->
+        <div class="card p-4 mb-4">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-window-sidebar text-primary"></i> Application &amp; AI Preferences
+            </h5>
+            <form method="POST" action="{{ url_for('settings.update_application') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Workspace Surface Theme</label>
+                    <select name="theme" class="form-select form-select-sm">
+                        <option value="light" {% if settings.theme != 'dark' %}selected{% endif %}>Canvas Light Surface</option>
+                        <option value="dark" {% if settings.theme == 'dark' %}selected{% endif %}>Studio Lavender Surface</option>
+                    </select>
+                </div>
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Default My Tasks View</label>
+                    <select name="default_view" class="form-select form-select-sm">
+                        <option value="kanban" {% if settings.default_view != 'list' %}selected{% endif %}>Kanban Board</option>
+                        <option value="list" {% if settings.default_view == 'list' %}selected{% endif %}>Table List View</option>
+                    </select>
+                </div>
+                <div class="form-check form-switch mb-3">
+                    <input class="form-check-input" type="checkbox" name="auto_extract_tasks" id="appAutoTasks"
+                        {% if settings.auto_extract_tasks %}checked{% endif %}>
+                    <label class="form-check-label small" for="appAutoTasks">
+                        Automatically extract and create tasks when importing emails
+                    </label>
+                </div>
+                <button type="submit" class="btn btn-primary btn-sm">Save Application Preferences</button>
+            </form>
+        </div>
+
+        <!-- Connected Gmail Integration -->
+        <div class="card p-4">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-google text-danger"></i> Gmail Integration
+            </h5>
+            {% if gmail_connected %}
+            <p class="small text-secondary mb-3">
+                Connected read-only mailbox: <strong class="text-body">{{ gmail_email }}</strong>.
+                Tokens are stored encrypted at rest.
+            </p>
+            <div class="d-flex gap-2 flex-wrap">
+                <a href="{{ url_for('gmail.inbox') }}" class="btn btn-sm btn-outline-primary">Open Gmail Inbox</a>
+                <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-sm btn-outline-danger"
+                    onclick="return confirm('Disconnect Gmail access? Imported emails remain safely stored.');">Disconnect Gmail</a>
+            </div>
+            {% else %}
+            <p class="small text-secondary mb-3">No Gmail account connected yet.</p>
+            <a href="{{ url_for('gmail.connect') }}" class="btn btn-sm btn-danger">
+                <i class="bi bi-google me-1"></i>Connect Gmail (Read-Only)
+            </a>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Notification & Reminder Preferences -->
+    <div class="col-lg-6">
+        <div class="card p-4 h-100">
+            <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                <i class="bi bi-bell-fill text-primary"></i> Notification &amp; Reminder Settings
+            </h5>
+            <form method="POST" action="{{ url_for('settings.update_notifications') }}">
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Alert Channels</label>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="browser_notifications" id="setBrowser"
+                            {% if settings.browser_notifications %}checked{% endif %}>
+                        <label class="form-check-label small" for="setBrowser">In-App Deadline Notifications</label>
+                    </div>
+                    <div class="form-check form-switch mb-2">
+                        <input class="form-check-input" type="checkbox" name="email_notifications" id="setEmail"
+                            {% if settings.email_notifications %}checked{% endif %}>
+                        <label class="form-check-label small" for="setEmail">SMTP Email Notifications</label>
+                    </div>
+                    <div class="form-check form-switch mb-3">
+                        <input class="form-check-input" type="checkbox" name="overdue_alerts" id="setOverdue"
+                            {% if settings.overdue_alerts %}checked{% endif %}>
+                        <label class="form-check-label small" for="setOverdue">Overdue Task Alerts</label>
+                    </div>
+                </div>
+
+                <hr>
+
+                <div class="mb-3">
+                    <label class="form-label small fw-semibold text-secondary">Reminder Timing Schedule</label>
+                    {% set days = settings.get_reminder_days_list() %}
+                    {% for d_val, d_label in [(14, '14 Days Before Deadline'), (7, '7 Days Before Deadline'), (5, '5 Days Before Deadline'), (3, '3 Days Before Deadline'), (2, '2 Days Before Deadline'), (1, '1 Day Before Deadline (24h Alert)'), (0, 'Same-Day Final Reminder')] %}
+                    <div class="form-check mb-2">
+                        <input class="form-check-input" type="checkbox" name="reminder_days" value="{{ d_val }}"
+                            id="setDay{{ d_val }}" {% if d_val in days %}checked{% endif %}>
+                        <label class="form-check-label small" for="setDay{{ d_val }}">{{ d_label }}</label>
+                    </div>
+                    {% endfor %}
+                </div>
+
+                <div class="mb-4">
+                    <label class="form-label small fw-semibold text-secondary" for="setSameDayHours">
+                        Same-Day Alert Window (Hours Before Deadline)
+                    </label>
+                    <input type="number" min="1" max="24" name="same_day_hours" id="setSameDayHours"
+                        class="form-control form-control-sm" value="{{ settings.same_day_hours or 12 }}">
+                </div>
+
+                <button type="submit" class="btn btn-primary btn-sm">Save Notification Settings</button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

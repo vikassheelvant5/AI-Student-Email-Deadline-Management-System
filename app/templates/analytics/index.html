@@ -1,7 +1,11 @@
 {% extends "base.html" %}
 
 {% block title %}Analytics & Insights - Student AI{% endblock %}
-{% block header_title %}Academic Productivity Analytics & Insights{% endblock %}
+{% block header_title %}Academic Productivity Analytics &amp; Insights{% endblock %}
+
+{% block lib_chartjs %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.2/dist/chart.umd.min.js" defer></script>
+{% endblock %}
 
 {% block content %}
 <!-- Top Insight Summary Callout -->
@@ -9,7 +13,7 @@
     <div class="col-12">
         <div class="card p-4 border-start border-4 border-primary">
             <h5 class="fw-bold mb-3 d-flex align-items-center gap-2">
-                <i class="bi bi-cpu-fill text-primary"></i> Real-time AI Productivity Insights
+                <i class="bi bi-cpu-fill text-danger"></i> Real-time AI Productivity Insights
             </h5>
             <div class="row g-2">
                 {% for insight in insights %}
@@ -30,49 +34,47 @@
     <div class="col-sm-6 col-lg-3">
         <div class="card metric-card h-100">
             <span class="small fw-semibold text-secondary">Total Emails Analyzed</span>
-            <h3 class="fw-bold my-1 text-body">{{ total_emails }}</h3>
+            <h3 class="fw-bold my-1 text-body metric-value">{{ total_emails }}</h3>
             <small class="text-secondary">Across all academic categories</small>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
         <div class="card metric-card h-100">
-            <span class="small fw-semibold text-secondary">On-Time Completion Rate</span>
-            <h3 class="fw-bold my-1 text-primary">{{ completion_rate }}%</h3>
+            <span class="small fw-semibold text-secondary">Task Completion Rate</span>
+            <h3 class="fw-bold my-1 text-success metric-value">{{ completion_rate }}%</h3>
             <small class="text-secondary">{{ completed_tasks }} of {{ total_tasks }} tasks completed</small>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
-        <div class="card metric-card h-100 border-start border-4 border-warning">
-            <span class="small fw-semibold text-secondary">Next 72-Hour Deadlines</span>
-            <h3 class="fw-bold my-1 text-warning">{{ upcoming_3_days_count }}</h3>
-            <small class="text-secondary">Crucial approaching submissions</small>
+        <div class="card metric-card h-100 border-start border-4 border-primary">
+            <span class="small fw-semibold text-secondary">Upcoming Deadlines</span>
+            <h3 class="fw-bold my-1 text-body metric-value">{{ total_upcoming_deadlines }}</h3>
+            <small class="text-secondary">{{ upcoming_3_days_count }} due within 72 hours</small>
         </div>
     </div>
     <div class="col-sm-6 col-lg-3">
         <div class="card metric-card h-100 border-start border-4 border-danger">
             <span class="small fw-semibold text-secondary">Overdue Backlog</span>
-            <h3 class="fw-bold my-1 text-danger">{{ overdue_tasks }}</h3>
+            <h3 class="fw-bold my-1 text-danger metric-value">{{ overdue_tasks }}</h3>
             <small class="text-secondary">Tasks passed due date</small>
         </div>
     </div>
 </div>
 
-<!-- Interactive Charts Row -->
+<!-- Chart Row 1: Category & Priority Distribution -->
 <div class="row g-3 mb-4">
-    <!-- Category Chart -->
     <div class="col-lg-7">
         <div class="card p-3 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
-                <h6 class="fw-bold mb-0">Email Volume by Academic Category</h6>
+                <h6 class="fw-bold mb-0">Emails by Category</h6>
                 <span class="badge bg-secondary-subtle text-secondary">Distribution</span>
             </div>
-            <div style="height: 320px; position: relative;">
+            <div style="height: 300px; position: relative;">
                 <canvas id="analyticsCategoryChart"></canvas>
             </div>
         </div>
     </div>
 
-    <!-- Priority Distribution Chart -->
     <div class="col-lg-5">
         <div class="card p-3 h-100">
             <div class="d-flex justify-content-between align-items-center mb-3">
@@ -84,7 +86,7 @@
             </div>
             <div class="border-top pt-3 small text-secondary">
                 <div class="d-flex justify-content-between mb-1">
-                    <span>Pending Tasks:</span>
+                    <span>Pending / In Progress:</span>
                     <strong class="text-body">{{ pending_tasks }}</strong>
                 </div>
                 <div class="d-flex justify-content-between mb-1">
@@ -99,26 +101,112 @@
         </div>
     </div>
 </div>
+
+<!-- Chart Row 2: Weekly Email Activity & Tasks Comparison -->
+<div class="row g-3 mb-4">
+    <div class="col-lg-7">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Weekly Email Activity</h6>
+                <span class="badge bg-primary-subtle text-primary">Last 6 Weeks</span>
+            </div>
+            <div style="height: 260px; position: relative;">
+                <canvas id="analyticsWeeklyChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-5">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Completed vs Pending Tasks</h6>
+                <span class="badge bg-success-subtle text-success">{{ total_tasks }} Total</span>
+            </div>
+            <div style="height: 260px; position: relative;">
+                <canvas id="analyticsTasksChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Chart Row 3: Deadlines, Placement/Internship, Scholarship Notifications -->
+<div class="row g-3">
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Upcoming vs Overdue Deadlines</h6>
+                <a href="{{ url_for('calendar.index') }}" class="small text-decoration-none">Calendar</a>
+            </div>
+            <div style="height: 240px; position: relative;">
+                <canvas id="analyticsDeadlinesChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Placements &amp; Internships</h6>
+                <a href="{{ url_for('placement.index') }}" class="small text-decoration-none">Checker</a>
+            </div>
+            <div style="height: 240px; position: relative;">
+                <canvas id="analyticsPlacementChart"></canvas>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-lg-4">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0">Scholarship Notifications</h6>
+                <a href="{{ url_for('emails.list_emails', category='Scholarships') }}" class="small text-decoration-none">View All</a>
+            </div>
+            <div style="height: 240px; position: relative;">
+                <canvas id="analyticsScholarshipChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
     const catData = {{ category_data | tojson }};
     const prioData = {{ priority_data | tojson }};
+    const weeklyLabels = {{ weekly_labels | tojson }};
+    const weeklyValues = {{ weekly_values | tojson }};
+    const tasksData = {
+        completed: {{ completed_tasks | tojson }},
+        pending: {{ pending_only | tojson }},
+        inProgress: {{ in_progress_tasks | tojson }},
+        overdue: {{ overdue_tasks | tojson }}
+    };
+    const deadlinesData = {
+        next7: {{ upcoming_7_days_count | tojson }},
+        later: {{ later_upcoming_count | tojson }},
+        overdue: {{ overdue_tasks | tojson }}
+    };
+    const placementData = {{ placement_internship_data | tojson }};
+    const scholarshipData = {{ scholarship_data | tojson }};
 
     document.addEventListener('DOMContentLoaded', () => {
-        // Analytics Category Bar Chart
+        const t = window.getDribbbleTokens();
+
         const catCanvas = document.getElementById('analyticsCategoryChart');
         if (catCanvas) {
             new Chart(catCanvas, {
                 type: 'bar',
                 data: {
-                    labels: Object.keys(catData),
+                    labels: Object.keys(catData).length ? Object.keys(catData) : ['No Emails'],
                     datasets: [{
                         label: 'Total Emails',
-                        data: Object.values(catData),
-                        backgroundColor: '#4f46e5',
-                        borderRadius: 6
+                        data: Object.values(catData).length ? Object.values(catData) : [0],
+                        backgroundColor: t.textSecondary,
+                        hoverBackgroundColor: t.accent,
+                        borderColor: t.textPrimary,
+                        borderWidth: 1,
+                        borderRadius: 4,
+                        borderSkipped: false
                     }]
                 },
                 options: {
@@ -126,14 +214,16 @@
                     maintainAspectRatio: false,
                     plugins: { legend: { display: false } },
                     scales: {
-                        y: { beginAtZero: true, ticks: { precision: 0 } },
-                        x: { ticks: { autoSkip: false, maxRotation: 45, minRotation: 20 } }
+                        y: { beginAtZero: true, ticks: { precision: 0, color: t.textPrimary } },
+                        x: {
+                            grid: { display: false },
+                            ticks: { autoSkip: false, maxRotation: 40, minRotation: 15, color: t.textPrimary }
+                        }
                     }
                 }
             });
         }
 
-        // Analytics Priority Doughnut
         const prioCanvas = document.getElementById('analyticsPriorityChart');
         if (prioCanvas) {
             new Chart(prioCanvas, {
@@ -147,15 +237,146 @@
                             prioData['Medium'] || 0,
                             prioData['Low'] || 0
                         ],
-                        backgroundColor: ['#ef4444', '#f97316', '#3b82f6', '#94a3b8'],
-                        borderWidth: 1
+                        backgroundColor: [t.accent, t.textPrimary, t.surfaceCyan, t.textLight],
+                        borderColor: t.textInverse,
+                        borderWidth: 2,
+                        hoverOffset: 6
                     }]
                 },
                 options: {
                     responsive: true,
                     maintainAspectRatio: false,
+                    cutout: '66%',
                     plugins: {
-                        legend: { position: 'bottom', labels: { boxWidth: 12 } }
+                        legend: { position: 'bottom', labels: { boxWidth: 12, color: t.textPrimary } }
+                    }
+                }
+            });
+        }
+
+        const weeklyCanvas = document.getElementById('analyticsWeeklyChart');
+        if (weeklyCanvas) {
+            new Chart(weeklyCanvas, {
+                type: 'line',
+                data: {
+                    labels: weeklyLabels,
+                    datasets: [{
+                        label: 'Emails Received',
+                        data: weeklyValues,
+                        borderColor: t.accent,
+                        backgroundColor: 'rgba(234, 76, 137, 0.14)',
+                        fill: true,
+                        tension: 0.35,
+                        pointRadius: 4,
+                        pointBackgroundColor: t.accent
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, color: t.textPrimary } },
+                        x: { grid: { display: false }, ticks: { color: t.textPrimary } }
+                    }
+                }
+            });
+        }
+
+        const tasksCanvas = document.getElementById('analyticsTasksChart');
+        if (tasksCanvas) {
+            new Chart(tasksCanvas, {
+                type: 'doughnut',
+                data: {
+                    labels: ['Completed', 'Pending', 'In Progress', 'Overdue'],
+                    datasets: [{
+                        data: [tasksData.completed, tasksData.pending, tasksData.inProgress, tasksData.overdue],
+                        backgroundColor: ['#16a34a', t.textSecondary, '#0284c7', '#dc2626'],
+                        borderColor: t.textInverse,
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    cutout: '62%',
+                    plugins: {
+                        legend: { position: 'bottom', labels: { boxWidth: 12, color: t.textPrimary } }
+                    }
+                }
+            });
+        }
+
+        const dlCanvas = document.getElementById('analyticsDeadlinesChart');
+        if (dlCanvas) {
+            new Chart(dlCanvas, {
+                type: 'bar',
+                data: {
+                    labels: ['Next 7 Days', 'Later Upcoming', 'Overdue'],
+                    datasets: [{
+                        label: 'Deadlines',
+                        data: [deadlinesData.next7, deadlinesData.later, deadlinesData.overdue],
+                        backgroundColor: ['#0284c7', t.textSecondary, '#dc2626'],
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, color: t.textPrimary } },
+                        x: { grid: { display: false }, ticks: { color: t.textPrimary } }
+                    }
+                }
+            });
+        }
+
+        const plcCanvas = document.getElementById('analyticsPlacementChart');
+        if (plcCanvas) {
+            new Chart(plcCanvas, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(placementData),
+                    datasets: [{
+                        label: 'Count',
+                        data: Object.values(placementData),
+                        backgroundColor: [t.textPrimary, '#059669', '#16a34a', '#dc2626', '#ca8a04'],
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, color: t.textPrimary } },
+                        x: { grid: { display: false }, ticks: { maxRotation: 35, minRotation: 15, color: t.textPrimary } }
+                    }
+                }
+            });
+        }
+
+        const schCanvas = document.getElementById('analyticsScholarshipChart');
+        if (schCanvas) {
+            new Chart(schCanvas, {
+                type: 'bar',
+                data: {
+                    labels: Object.keys(scholarshipData),
+                    datasets: [{
+                        label: 'Scholarships',
+                        data: Object.values(scholarshipData),
+                        backgroundColor: ['#ca8a04', t.accent, t.textPrimary, '#0284c7'],
+                        borderRadius: 4
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: { legend: { display: false } },
+                    scales: {
+                        y: { beginAtZero: true, ticks: { precision: 0, color: t.textPrimary } },
+                        x: { grid: { display: false }, ticks: { maxRotation: 30, minRotation: 15, color: t.textPrimary } }
                     }
                 }
             });

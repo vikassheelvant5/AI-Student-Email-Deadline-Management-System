@@ -1,9 +1,10 @@
 import json
+from datetime import datetime
 
 from flask import Blueprint, jsonify, render_template, request
 from flask_login import current_user, login_required
 
-from app.models import ChatMessage, ChatSession, Email, Task, db
+from app.models import ChatMessage, ChatSession, db
 from app.services.ai_nlp_service import ai_engine
 
 chat_bp = Blueprint("chat", __name__)
@@ -23,7 +24,12 @@ def index():
         db.session.add(session)
         db.session.commit()
 
-    messages = session.messages.order_by(ChatMessage.created_at.asc()).all()
+    recent_msgs = (
+        session.messages.order_by(ChatMessage.created_at.desc(), ChatMessage.id.desc())
+        .limit(60)
+        .all()
+    )
+    messages = list(reversed(recent_msgs))
 
     return render_template("chat/index.html", session=session, messages=messages)
 
@@ -32,7 +38,7 @@ def index():
 @login_required
 def send_message():
     data = request.get_json() or {}
-    user_query = data.get("message", "").strip()
+    user_query = (data.get("message") or "").strip()
     session_id = data.get("session_id")
 
     if not user_query:
@@ -49,27 +55,37 @@ def send_message():
         db.session.add(session)
         db.session.commit()
 
-    # Save user message
-    user_msg = ChatMessage(session_id=session.id, sender="user", message=user_query)
-    db.session.add(user_msg)
-    db.session.commit()
+    # Load last 6 messages for contextual follow-up resolution (indexed ChatMessage lookup)
+    recent_history = (
+        ChatMessage.query.filter_by(session_id=session.id)
+        .order_by(ChatMessage.id.desc())
+        .limit(6)
+        .all()
+    )
+    history_payload = [
+        {
+            "sender": m.sender,
+            "message": m.message,
+            "sources": m.get_sources(),
+        }
+        for m in reversed(recent_history)
+    ]
 
-    # Query RAG Engine strictly with current user's emails and tasks
-    user_emails = Email.query.filter_by(user_id=current_user.id).all()
-    user_tasks = Task.query.filter_by(user_id=current_user.id).all()
-
-    rag_response = ai_engine.answer_email_query(
-        query=user_query, user_emails=user_emails, user_tasks=user_tasks
+    rag_response = ai_engine.answer_user_query(
+        user_id=current_user.id,
+        query=user_query,
+        conversation_history=history_payload,
     )
 
-    # Save assistant response
+    user_msg = ChatMessage(session_id=session.id, sender="user", message=user_query)
     assistant_msg = ChatMessage(
         session_id=session.id,
         sender="assistant",
         message=rag_response["answer"],
         sources=json.dumps(rag_response.get("sources", [])),
     )
-    db.session.add(assistant_msg)
+    session.updated_at = datetime.utcnow()
+    db.session.add_all([user_msg, assistant_msg])
     db.session.commit()
 
     return jsonify(
@@ -77,6 +93,7 @@ def send_message():
             "status": "success",
             "reply": rag_response["answer"],
             "sources": rag_response.get("sources", []),
+            "intent": rag_response.get("intent", "general"),
             "session_id": session.id,
         }
     )

@@ -4,14 +4,31 @@
 {% block header_title %}Email AI Analysis & Intelligence{% endblock %}
 
 {% block content %}
-<div class="d-flex justify-content-between align-items-center mb-4">
+<div class="d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
     <a href="{{ url_for('emails.list_emails') }}" class="btn btn-sm btn-outline-secondary">
         <i class="bi bi-arrow-left"></i> Back to All Emails
     </a>
 
-    <div class="d-flex gap-2">
+    <div class="d-flex flex-wrap gap-2">
+        <!-- Important Toggle -->
+        <form method="POST" action="{{ url_for('emails.toggle_important', email_id=email.id) }}" class="d-inline">
+            <button type="submit" class="btn btn-sm {% if email.is_important %}btn-warning text-dark{% else %}btn-outline-warning text-body{% endif %} d-flex align-items-center gap-1" title="Toggle Important">
+                <i class="bi {% if email.is_important %}bi-star-fill{% else %}bi-star{% endif %}"></i>
+                {{ 'Important' if email.is_important else 'Mark Important' }}
+            </button>
+        </form>
+
+        <!-- Read/Unread Toggle -->
+        <form method="POST" action="{{ url_for('emails.toggle_read', email_id=email.id) }}" class="d-inline">
+            <button type="submit" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1" title="Toggle Read/Unread">
+                <i class="bi {% if email.is_read %}bi-envelope{% else %}bi-envelope-open{% endif %}"></i>
+                {{ 'Mark as Unread' if email.is_read else 'Mark as Read' }}
+            </button>
+        </form>
+
         <!-- Smart Reply Modal Trigger -->
-        <button class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal" data-bs-target="#replyModal">
+        <button class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" data-bs-toggle="modal"
+            data-bs-target="#replyModal">
             <i class="bi bi-reply-fill"></i> AI Smart Reply
         </button>
 
@@ -23,7 +40,8 @@
         </form>
 
         <!-- Delete Button -->
-        <form method="POST" action="{{ url_for('emails.delete', email_id=email.id) }}" class="d-inline" onsubmit="return confirm('Are you sure you want to permanently delete this email?');">
+        <form method="POST" action="{{ url_for('emails.delete', email_id=email.id) }}" class="d-inline"
+            onsubmit="return confirm('Are you sure you want to permanently delete this email?');">
             <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
                 <i class="bi bi-trash"></i>
             </button>
@@ -34,13 +52,42 @@
 <!-- Meta Badges & Explainability Banner -->
 <div class="row g-3 mb-4">
     <div class="col-lg-8">
-        <div class="card p-3 border-start border-4 {% if email.priority == 'Critical' %}border-danger{% elif email.priority == 'High' %}border-warning{% elif email.priority == 'Medium' %}border-info{% else %}border-secondary{% endif %}">
+        <div
+            class="card p-3 border-start border-4 {% if email.priority == 'Critical' %}border-danger{% elif email.priority == 'High' %}border-warning{% elif email.priority == 'Medium' %}border-info{% else %}border-secondary{% endif %}">
             <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-2">
                 <div>
-                    <h5 class="fw-bold mb-1">{{ email.subject }}</h5>
+                    <div class="d-flex align-items-center gap-2 flex-wrap mb-1">
+                        <h5 class="fw-bold mb-0">{{ email.subject }}</h5>
+                        {% if email.is_important %}
+                        <span class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill">
+                            <i class="bi bi-star-fill text-warning me-1"></i>Important
+                        </span>
+                        {% endif %}
+                        <span class="badge {% if email.is_read %}bg-body-secondary text-secondary{% else %}bg-primary-subtle text-primary{% endif %} rounded-pill">
+                            {{ 'Read' if email.is_read else 'Unread' }}
+                        </span>
+                        {% if email.response_required %}
+                        <span class="badge bg-info-subtle text-info-emphasis border border-info-subtle rounded-pill">
+                            <i class="bi bi-reply-fill me-1"></i>Response Required
+                        </span>
+                        {% endif %}
+                        {% if email.ai_edited_by_user %}
+                        <span class="badge bg-success-subtle text-success border border-success-subtle rounded-pill">
+                            <i class="bi bi-pencil-check me-1"></i>User Verified
+                        </span>
+                        {% endif %}
+                    </div>
                     <div class="text-secondary small d-flex align-items-center gap-3 flex-wrap">
                         <span><i class="bi bi-person-fill"></i> <strong>From:</strong> {{ email.sender }}</span>
                         <span><i class="bi bi-calendar3"></i> <strong>Received:</strong> {{ email.received_date.strftime('%b %d, %Y %I:%M %p') }}</span>
+                        {% if email.gmail_message_id %}
+                        <span><i class="bi bi-google text-danger"></i> <strong>Gmail ID:</strong> <code>{{ email.gmail_message_id }}</code></span>
+                        {% endif %}
+                        {% if email.gmail_thread_id %}
+                        <a href="{{ url_for('emails.list_emails', thread_id=email.gmail_thread_id) }}" class="small text-primary text-decoration-none">
+                            <i class="bi bi-diagram-2"></i> Thread {{ email.gmail_thread_id }}
+                        </a>
+                        {% endif %}
                     </div>
                 </div>
                 <div class="d-flex align-items-center gap-2">
@@ -53,7 +100,7 @@
                 </div>
             </div>
 
-            <!-- Priority Explainability Badge -->
+            <!-- Priority & Response Explainability Banners -->
             {% if email.priority_reason %}
             <div class="alert alert-light border mt-2 mb-0 py-2 px-3 small d-flex align-items-center gap-2">
                 <i class="bi bi-info-circle-fill text-primary"></i>
@@ -62,36 +109,57 @@
                 </div>
             </div>
             {% endif %}
+            {% if email.response_reason %}
+            <div class="alert {% if email.response_required %}alert-info{% else %}alert-light border{% endif %} mt-2 mb-0 py-2 px-3 small d-flex align-items-center gap-2">
+                <i class="bi {% if email.response_required %}bi-reply-all-fill text-info-emphasis{% else %}bi-check2-circle text-secondary{% endif %}"></i>
+                <div>
+                    <strong>{{ 'Reply Expected:' if email.response_required else 'Response Status:' }}</strong> {{ email.response_reason }}
+                </div>
+            </div>
+            {% endif %}
         </div>
     </div>
 
-    <!-- Category & Priority Manual Override -->
+    <!-- Category, Priority & AI Edits -->
     <div class="col-lg-4">
         <div class="card p-3 h-100 bg-body-tertiary">
-            <h6 class="fw-bold mb-2 small text-uppercase text-secondary">Manual Adjustments</h6>
-            <p class="text-secondary small mb-3" style="font-size: 0.8rem;">You can correct the AI category or override the priority level anytime.</p>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0 small text-secondary">Edit AI Results</h6>
+                <button type="button" class="btn btn-xs btn-sm btn-outline-primary py-0 px-2" data-bs-toggle="modal" data-bs-target="#editAiResultsModal">
+                    <i class="bi bi-pencil-square me-1"></i>Edit All
+                </button>
+            </div>
+            <p class="text-secondary small mb-2" style="font-size: 0.8rem;">Correct any AI field without changing your original email.</p>
 
             <form method="POST" action="{{ url_for('emails.update_category', email_id=email.id) }}" class="mb-2">
                 <div class="input-group input-group-sm">
                     <select name="category" class="form-select">
                         {% for cat in categories %}
-                        <option value="{{ cat }}" {% if email.category == cat %}selected{% endif %}>{{ cat }}</option>
+                        <option value="{{ cat }}" {% if email.category==cat %}selected{% endif %}>{{ cat }}</option>
                         {% endfor %}
                     </select>
                     <button type="submit" class="btn btn-outline-primary">Update Category</button>
                 </div>
             </form>
 
-            <form method="POST" action="{{ url_for('emails.update_priority', email_id=email.id) }}">
+            <form method="POST" action="{{ url_for('emails.update_priority', email_id=email.id) }}" class="mb-2">
                 <div class="input-group input-group-sm">
                     <select name="priority" class="form-select">
-                        <option value="Critical" {% if email.priority == 'Critical' %}selected{% endif %}>Critical</option>
-                        <option value="High" {% if email.priority == 'High' %}selected{% endif %}>High</option>
-                        <option value="Medium" {% if email.priority == 'Medium' %}selected{% endif %}>Medium</option>
-                        <option value="Low" {% if email.priority == 'Low' %}selected{% endif %}>Low</option>
+                        <option value="High" {% if email.priority=='High' %}selected{% endif %}>High</option>
+                        <option value="Medium" {% if email.priority=='Medium' %}selected{% endif %}>Medium</option>
+                        <option value="Low" {% if email.priority=='Low' %}selected{% endif %}>Low</option>
+                        {% if email.priority=='Critical' %}
+                        <option value="Critical" selected>Critical (Legacy)</option>
+                        {% endif %}
                     </select>
                     <button type="submit" class="btn btn-outline-primary">Override Priority</button>
                 </div>
+            </form>
+
+            <form method="POST" action="{{ url_for('emails.reanalyze', email_id=email.id) }}">
+                <button type="submit" class="btn btn-sm btn-outline-secondary w-100" title="Analyze if pending (skips already verified results)">
+                    <i class="bi bi-cpu me-1"></i> Verify / Analyze Missing Insights
+                </button>
             </form>
         </div>
     </div>
@@ -103,11 +171,14 @@
     <div class="col-lg-6">
         <div class="card h-100">
             <div class="card-header bg-body border-bottom py-3 d-flex align-items-center justify-content-between">
-                <span class="fw-bold small text-uppercase text-secondary"><i class="bi bi-envelope-open me-1"></i> Original Email Content</span>
+                <span class="fw-bold small text-secondary"><i class="bi bi-envelope-open me-1"></i> Original Email
+                    Content</span>
                 <span class="badge bg-body-secondary text-secondary">{{ email.body|length }} characters</span>
             </div>
             <div class="card-body">
-                <div class="p-3 bg-body-tertiary rounded-3 font-monospace small" style="white-space: pre-wrap; max-height: 520px; overflow-y: auto; line-height: 1.6;">{{ email.body }}</div>
+                <div class="p-3 bg-body-tertiary rounded-3 font-monospace small"
+                    style="white-space: pre-wrap; max-height: 520px; overflow-y: auto; line-height: 1.6;">{{ email.body
+                    }}</div>
             </div>
         </div>
     </div>
@@ -118,10 +189,11 @@
             <div class="card-header bg-body border-bottom py-3 d-flex align-items-center justify-content-between">
                 <div class="d-flex align-items-center gap-2">
                     <i class="bi bi-stars text-primary"></i>
-                    <span class="fw-bold small text-uppercase text-body">AI Multiformat Summary</span>
+                    <span class="fw-bold small text-body">AI Multiformat Summary</span>
                 </div>
                 {% if summary %}
-                <span class="badge bg-primary-subtle text-primary border border-primary-subtle" style="font-size: 0.72rem;">
+                <span class="badge bg-primary-subtle text-primary border border-primary-subtle"
+                    style="font-size: 0.72rem;">
                     {{ summary.model_used }}
                 </span>
                 {% endif %}
@@ -131,16 +203,20 @@
                 <!-- Summary Tabs -->
                 <ul class="nav nav-tabs nav-fill mb-3" id="summaryTabs" role="tablist">
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link active small py-2" id="short-tab" data-bs-toggle="tab" data-bs-target="#short-pane" type="button" role="tab">Short Summary</button>
+                        <button class="nav-link active small py-2" id="short-tab" data-bs-toggle="tab"
+                            data-bs-target="#short-pane" type="button" role="tab">Short Summary</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link small py-2" id="detailed-tab" data-bs-toggle="tab" data-bs-target="#detailed-pane" type="button" role="tab">Detailed Summary</button>
+                        <button class="nav-link small py-2" id="detailed-tab" data-bs-toggle="tab"
+                            data-bs-target="#detailed-pane" type="button" role="tab">Detailed Summary</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link small py-2" id="points-tab" data-bs-toggle="tab" data-bs-target="#points-pane" type="button" role="tab">Important Points</button>
+                        <button class="nav-link small py-2" id="points-tab" data-bs-toggle="tab"
+                            data-bs-target="#points-pane" type="button" role="tab">Important Points</button>
                     </li>
                     <li class="nav-item" role="presentation">
-                        <button class="nav-link small py-2" id="actions-tab" data-bs-toggle="tab" data-bs-target="#actions-pane" type="button" role="tab">Action Items</button>
+                        <button class="nav-link small py-2" id="actions-tab" data-bs-toggle="tab"
+                            data-bs-target="#actions-pane" type="button" role="tab">Action Items</button>
                     </li>
                 </ul>
 
@@ -148,7 +224,7 @@
                     <!-- 1. Short Summary -->
                     <div class="tab-pane fade show active" id="short-pane" role="tabpanel">
                         <div class="p-3 bg-body-tertiary rounded-3 border">
-                            <h6 class="fw-semibold text-primary mb-2 small text-uppercase">Core Executive Summary</h6>
+                            <h6 class="fw-semibold text-primary mb-2 small">Core Executive Summary</h6>
                             <p class="mb-0 text-body" style="line-height: 1.6;">
                                 {{ summary.short_summary if summary else 'AI Summary in progress...' }}
                             </p>
@@ -158,7 +234,7 @@
                     <!-- 2. Detailed Summary -->
                     <div class="tab-pane fade" id="detailed-pane" role="tabpanel">
                         <div class="p-3 bg-body-tertiary rounded-3 border">
-                            <h6 class="fw-semibold text-primary mb-2 small text-uppercase">Comprehensive Context</h6>
+                            <h6 class="fw-semibold text-primary mb-2 small">Comprehensive Context</h6>
                             <p class="mb-0 text-body" style="line-height: 1.6;">
                                 {{ summary.detailed_summary if summary else 'Detailed analysis in progress...' }}
                             </p>
@@ -168,7 +244,7 @@
                     <!-- 3. Important Points -->
                     <div class="tab-pane fade" id="points-pane" role="tabpanel">
                         <div class="p-3 bg-body-tertiary rounded-3 border">
-                            <h6 class="fw-semibold text-primary mb-2 small text-uppercase">Key Instructions & Guidelines</h6>
+                            <h6 class="fw-semibold text-primary mb-2 small">Key Instructions & Guidelines</h6>
                             {% if summary and summary.get_key_points() %}
                             <ul class="mb-0 ps-3">
                                 {% for pt in summary.get_key_points() %}
@@ -185,15 +261,17 @@
                     <div class="tab-pane fade" id="actions-pane" role="tabpanel">
                         <div class="p-3 bg-body-tertiary rounded-3 border">
                             <div class="d-flex justify-content-between align-items-center mb-2">
-                                <h6 class="fw-semibold text-primary mb-0 small text-uppercase">Extracted Student Tasks</h6>
-                                <button class="btn btn-sm btn-primary py-0 px-2" data-bs-toggle="modal" data-bs-target="#createTaskModal">
+                                <h6 class="fw-semibold text-primary mb-0 small">Extracted Student Tasks</h6>
+                                <button class="btn btn-sm btn-primary py-0 px-2" data-bs-toggle="modal"
+                                    data-bs-target="#createTaskModal">
                                     <i class="bi bi-plus"></i> Convert to Task
                                 </button>
                             </div>
                             {% if action_items %}
                             <ul class="list-group list-group-flush bg-transparent">
                                 {% for item in action_items %}
-                                <li class="list-group-item bg-transparent px-0 py-2 d-flex align-items-start gap-2 border-bottom">
+                                <li
+                                    class="list-group-item bg-transparent px-0 py-2 d-flex align-items-start gap-2 border-bottom">
                                     <i class="bi bi-check2-circle text-primary mt-1"></i>
                                     <span class="small text-body">{{ item }}</span>
                                 </li>
@@ -228,18 +306,25 @@
         <div class="col-md-6 col-lg-4">
             <div class="p-3 border rounded-3 bg-body-tertiary position-relative">
                 <div class="d-flex justify-content-between align-items-center mb-2">
-                    <span class="badge {% if d.type == 'Submission Deadline' %}bg-danger-subtle text-danger{% else %}bg-primary-subtle text-primary{% endif %}">
+                    <span
+                        class="badge {% if d.type == 'Submission Deadline' %}bg-danger-subtle text-danger{% else %}bg-primary-subtle text-primary{% endif %}">
                         {{ d.type }}
                     </span>
                     {% if d.is_ambiguous %}
-                    <span class="badge bg-warning-subtle text-warning-emphasis" title="Date mentioned in relative or natural language; please verify.">
+                    <span class="badge bg-warning-subtle text-warning-emphasis"
+                        title="Date mentioned in relative or natural language; please verify.">
                         <i class="bi bi-flag"></i> Ambiguous Date
                     </span>
                     {% endif %}
                 </div>
                 <h6 class="fw-bold text-body mb-1">
-                    <i class="bi bi-clock"></i> {{ d.formatted_date or d.raw_text }}
+                    <i class="bi bi-calendar-event"></i> {{ d.date_str or d.formatted_date or d.raw_text }}
                 </h6>
+                {% if d.time_str %}
+                <div class="small text-primary fw-semibold mb-1">
+                    <i class="bi bi-clock"></i> Time: {{ d.time_str }}
+                </div>
+                {% endif %}
                 <small class="text-secondary d-block mt-1 font-monospace" style="font-size: 0.78rem;">
                     "{{ d.context }}"
                 </small>
@@ -249,10 +334,90 @@
     </div>
     {% else %}
     <div class="p-3 bg-body-tertiary rounded-3 text-center">
-        <span class="text-secondary small"><i class="bi bi-calendar-x me-1"></i> Deadline Not Specified in this email.</span>
+        <span class="text-secondary small"><i class="bi bi-calendar-x me-1"></i> Deadline Not Specified in this
+            email.</span>
     </div>
     {% endif %}
 </div>
+
+{% set pl_info = ai_insights.get('placement_internship_info') if ai_insights else none %}
+{% set sc_info = ai_insights.get('scholarship_info') if ai_insights else none %}
+{% set ex_info = ai_insights.get('exam_assignment_info') if ai_insights else none %}
+{% if pl_info or sc_info or ex_info %}
+<!-- Structured Domain Intelligence Card -->
+<div class="row g-3 mb-4">
+    {% if ex_info %}
+    <div class="col-md-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-2"><i class="bi bi-journal-check text-primary me-1"></i> {{ ex_info.get('assessment_type', 'Assessment') }} Details</h6>
+            <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                {% if ex_info.get('course_or_subject') %}<li><strong>Course / Subject:</strong> {{ ex_info['course_or_subject'] }}</li>{% endif %}
+                {% if ex_info.get('platform_or_venue') %}<li><strong>Platform / Venue:</strong> {{ ex_info['platform_or_venue'] }}</li>{% endif %}
+                {% if ex_info.get('due_date') %}<li><strong>Deadline Date:</strong> {{ ex_info['due_date'] }}{% if ex_info.get('due_time') %} at {{ ex_info['due_time'] }}{% endif %}</li>{% endif %}
+                {% if ex_info.get('requirements') %}<li><strong>Required Items:</strong> {{ ex_info['requirements']|join(', ') }}</li>{% endif %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if pl_info %}
+    <div class="col-md-6">
+        <div class="card p-3 h-100">
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h6 class="fw-bold mb-0"><i class="bi bi-briefcase-fill text-success me-1"></i> {{ pl_info.get('opportunity_type', 'Placement') }} Information</h6>
+                <a href="{{ url_for('placement.index') }}" class="small text-decoration-none">Eligibility Checker &rarr;</a>
+            </div>
+            <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                {% if pl_info.get('company') %}<li><strong>Company / Organization:</strong> {{ pl_info['company'] }}</li>{% endif %}
+                {% if pl_info.get('role') %}<li><strong>Role:</strong> {{ pl_info['role'] }}</li>{% endif %}
+                {% if pl_info.get('compensation') %}<li><strong>CTC / Stipend:</strong> {{ pl_info['compensation'] }}</li>{% endif %}
+                {% if pl_info.get('min_cgpa') is not none %}<li><strong>Minimum CGPA:</strong> {{ pl_info['min_cgpa'] }}</li>{% endif %}
+                {% if pl_info.get('eligible_branches') %}<li><strong>Eligible Branches:</strong> {{ pl_info['eligible_branches'] }}</li>{% endif %}
+                {% if pl_info.get('max_backlogs') is not none %}<li><strong>Max Backlogs:</strong> {{ pl_info['max_backlogs'] }}</li>{% endif %}
+                {% if pl_info.get('graduation_batch') %}<li><strong>Batch:</strong> {{ pl_info['graduation_batch'] }}</li>{% endif %}
+                {% if pl_info.get('mode') %}<li><strong>Mode:</strong> {{ pl_info['mode'] }}</li>{% endif %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+
+    {% if sc_info %}
+    <div class="col-md-6">
+        <div class="card p-3 h-100">
+            <h6 class="fw-bold mb-2"><i class="bi bi-award-fill text-warning me-1"></i> Scholarship Information</h6>
+            <ul class="list-unstyled small mb-0 d-flex flex-column gap-1">
+                {% if sc_info.get('scholarship_name') %}<li><strong>Scholarship:</strong> {{ sc_info['scholarship_name'] }}</li>{% endif %}
+                {% if sc_info.get('benefit_amount') %}<li><strong>Award / Benefit:</strong> {{ sc_info['benefit_amount'] }}</li>{% endif %}
+                {% if sc_info.get('eligibility') %}<li><strong>Eligibility:</strong> {{ sc_info['eligibility'] }}</li>{% endif %}
+                {% if sc_info.get('required_documents') %}<li><strong>Documents:</strong> {{ sc_info['required_documents']|join(', ') }}</li>{% endif %}
+                {% if sc_info.get('portal') %}<li><strong>Portal / Link:</strong> {{ sc_info['portal'] }}</li>{% endif %}
+            </ul>
+        </div>
+    </div>
+    {% endif %}
+</div>
+{% endif %}
+
+{% if thread_emails %}
+<!-- Related Messages in Same Gmail Thread -->
+<div class="card p-3 mb-4">
+    <div class="d-flex align-items-center justify-content-between mb-2">
+        <h6 class="mb-0 fw-bold"><i class="bi bi-diagram-2 text-primary me-1"></i> Other Messages in Thread (<code>{{ email.gmail_thread_id }}</code>)</h6>
+        <a href="{{ url_for('emails.list_emails', thread_id=email.gmail_thread_id) }}" class="small text-decoration-none">View Thread in My Emails</a>
+    </div>
+    <div class="list-group list-group-flush">
+        {% for t_em in thread_emails %}
+        <a href="{{ url_for('emails.detail', email_id=t_em.id) }}" class="list-group-item list-group-item-action bg-transparent px-0 py-2 d-flex justify-content-between align-items-center">
+            <div>
+                <span class="{% if not t_em.is_read %}fw-bold{% else %}fw-semibold{% endif %} text-body">{{ t_em.subject }}</span>
+                <small class="text-secondary d-block">{{ t_em.sender }}</small>
+            </div>
+            <small class="text-secondary text-nowrap">{{ t_em.received_date.strftime('%b %d, %Y') if t_em.received_date else '' }}</small>
+        </a>
+        {% endfor %}
+    </div>
+</div>
+{% endif %}
 
 <!-- Modal 1: Create Task from Email -->
 <div class="modal fade" id="createTaskModal" tabindex="-1" aria-hidden="true">
@@ -266,12 +431,15 @@
                 <div class="modal-body">
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Task Title</label>
-                        <input type="text" name="title" class="form-control" value="Action: {{ email.subject[:70] }}" required>
+                        <input type="text" name="title" class="form-control" value="Action: {{ email.subject[:70] }}"
+                            required>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Due Date & Time</label>
-                        <input type="text" name="due_date" class="form-control" placeholder="e.g. 2026-11-28 23:59 or tomorrow 5pm" value="{% if deadlines %}{{ deadlines[0].formatted_date }}{% endif %}">
+                        <input type="text" name="due_date" class="form-control"
+                            placeholder="e.g. 2026-11-28 23:59 or tomorrow 5pm"
+                            value="{% if deadlines %}{{ deadlines[0].formatted_date }}{% endif %}">
                     </div>
 
                     <div class="row g-2 mb-3">
@@ -279,24 +447,28 @@
                             <label class="form-label small fw-semibold text-secondary">Category</label>
                             <select name="category" class="form-select">
                                 {% for cat in categories %}
-                                <option value="{{ cat }}" {% if email.category == cat %}selected{% endif %}>{{ cat }}</option>
+                                <option value="{{ cat }}" {% if email.category==cat %}selected{% endif %}>{{ cat }}
+                                </option>
                                 {% endfor %}
                             </select>
                         </div>
                         <div class="col-md-6">
                             <label class="form-label small fw-semibold text-secondary">Priority</label>
                             <select name="priority" class="form-select">
-                                <option value="Critical" {% if email.priority == 'Critical' %}selected{% endif %}>Critical</option>
-                                <option value="High" {% if email.priority == 'High' %}selected{% endif %}>High</option>
-                                <option value="Medium" {% if email.priority == 'Medium' %}selected{% endif %}>Medium</option>
-                                <option value="Low" {% if email.priority == 'Low' %}selected{% endif %}>Low</option>
+                                <option value="Critical" {% if email.priority=='Critical' %}selected{% endif %}>Critical
+                                </option>
+                                <option value="High" {% if email.priority=='High' %}selected{% endif %}>High</option>
+                                <option value="Medium" {% if email.priority=='Medium' %}selected{% endif %}>Medium
+                                </option>
+                                <option value="Low" {% if email.priority=='Low' %}selected{% endif %}>Low</option>
                             </select>
                         </div>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label small fw-semibold text-secondary">Description / Action Required</label>
-                        <textarea name="description" class="form-control" rows="3">{% if action_items %}{{ action_items[0] }}{% else %}{{ summary.short_summary if summary else '' }}{% endif %}</textarea>
+                        <textarea name="description" class="form-control"
+                            rows="3">{% if action_items %}{{ action_items[0] }}{% else %}{{ summary.short_summary if summary else '' }}{% endif %}</textarea>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -332,9 +504,12 @@
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary">Context Intent</label>
                         <select id="replyIntent" class="form-select form-select-sm">
-                            <option value="faculty" {% if email.category in ['Academics', 'Assignments', 'Examinations'] %}selected{% endif %}>Faculty / Professor Query</option>
-                            <option value="placement" {% if email.category == 'Placements' %}selected{% endif %}>Placement Officer / Recruiter</option>
-                            <option value="internship" {% if email.category == 'Internships' %}selected{% endif %}>Internship Coordinator</option>
+                            <option value="faculty" {% if email.category in ['Academics', 'Assignments' , 'Examinations'
+                                ] %}selected{% endif %}>Faculty / Professor Query</option>
+                            <option value="placement" {% if email.category=='Placements' %}selected{% endif %}>Placement
+                                Officer / Recruiter</option>
+                            <option value="internship" {% if email.category=='Internships' %}selected{% endif %}>
+                                Internship Coordinator</option>
                         </select>
                     </div>
                 </div>
@@ -347,8 +522,10 @@
 
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Generated Draft (Editable)</label>
-                    <textarea id="replyTextarea" class="form-control font-monospace small" rows="9" placeholder="Click 'Draft Reply' to generate a context-aware response..."></textarea>
-                    <small class="text-secondary mt-1 d-block"><i class="bi bi-shield-check text-success"></i> Emails are never sent automatically. You can copy or edit the text before sending.</small>
+                    <textarea id="replyTextarea" class="form-control font-monospace small" rows="9"
+                        placeholder="Click 'Draft Reply' to generate a context-aware response..."></textarea>
+                    <small class="text-secondary mt-1 d-block"><i class="bi bi-shield-check text-success"></i> Emails
+                        are never sent automatically. You can copy or edit the text before sending.</small>
                 </div>
             </div>
             <div class="modal-footer">
@@ -360,28 +537,127 @@
         </div>
     </div>
 </div>
+<!-- Modal 3: Edit AI Analysis Results -->
+<div class="modal fade" id="editAiResultsModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('emails.update_ai_results', email_id=email.id) }}">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-1"></i> Edit AI Analysis Results</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                </div>
+                <div class="modal-body">
+                    <p class="small text-secondary mb-3">Correct any extracted AI metadata below. Your original email remains completely unchanged.</p>
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Category</label>
+                            <select name="category" class="form-select form-select-sm">
+                                {% for cat in categories %}
+                                <option value="{{ cat }}" {% if email.category==cat %}selected{% endif %}>{{ cat }}</option>
+                                {% endfor %}
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Priority</label>
+                            <select name="priority" class="form-select form-select-sm">
+                                <option value="High" {% if email.priority=='High' %}selected{% endif %}>High</option>
+                                <option value="Medium" {% if email.priority=='Medium' %}selected{% endif %}>Medium</option>
+                                <option value="Low" {% if email.priority=='Low' %}selected{% endif %}>Low</option>
+                                {% if email.priority=='Critical' %}
+                                <option value="Critical" selected>Critical (Legacy)</option>
+                                {% endif %}
+                            </select>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">AI Short Summary</label>
+                        <textarea name="short_summary" class="form-control form-control-sm" rows="2">{{ summary.short_summary if summary else '' }}</textarea>
+                    </div>
+
+                    <div class="row g-2 mb-3">
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Primary Deadline Date (Optional)</label>
+                            <input type="text" name="deadline_text" class="form-control form-control-sm" placeholder="e.g. 5 December 2026" value="{{ deadlines[0].date_str if deadlines and deadlines[0].get('date_str') else (deadlines[0].raw_text if deadlines else '') }}">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label small fw-semibold text-secondary">Deadline Time (Optional)</label>
+                            <input type="text" name="deadline_time" class="form-control form-control-sm" placeholder="e.g. 11:59 PM" value="{{ deadlines[0].time_str if deadlines and deadlines[0].get('time_str') else '' }}">
+                        </div>
+                        <div class="col-12">
+                            <div class="form-check">
+                                <input class="form-check-input" type="checkbox" name="clear_deadlines" value="1" id="clearDeadlinesChk">
+                                <label class="form-check-label small text-secondary" for="clearDeadlinesChk">Clear extracted deadlines if none apply</label>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Action Items (One per line)</label>
+                        <textarea name="action_items_text" class="form-control form-control-sm" rows="3">{% for item in action_items %}{{ item }}&#10;{% endfor %}</textarea>
+                    </div>
+
+                    <div class="row g-2 align-items-center">
+                        <div class="col-md-4">
+                            <label class="form-label small fw-semibold text-secondary">Response Required?</label>
+                            <select name="response_required" class="form-select form-select-sm">
+                                <option value="true" {% if email.response_required %}selected{% endif %}>Yes - Reply Needed</option>
+                                <option value="false" {% if not email.response_required %}selected{% endif %}>No - Informational</option>
+                            </select>
+                        </div>
+                        <div class="col-md-8">
+                            <label class="form-label small fw-semibold text-secondary">Response Reason</label>
+                            <input type="text" name="response_reason" class="form-control form-control-sm" value="{{ email.response_reason or '' }}" placeholder="Optional reason note">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Save AI Corrections</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
 {% endblock %}
 
 {% block extra_scripts %}
 <script>
-    document.getElementById('generateReplyBtn')?.addEventListener('click', async () => {
+    const replyDraftCache = new Map();
+    const generateReplyBtn = document.getElementById('generateReplyBtn');
+
+    generateReplyBtn?.addEventListener('click', async () => {
         const tone = document.getElementById('replyTone').value;
         const intent = document.getElementById('replyIntent').value;
         const textarea = document.getElementById('replyTextarea');
-        
+        const cacheKey = `${tone}|${intent}`;
+
+        if (replyDraftCache.has(cacheKey)) {
+            textarea.value = replyDraftCache.get(cacheKey);
+            return;
+        }
+        if (generateReplyBtn.disabled) return;
+
+        generateReplyBtn.disabled = true;
         textarea.value = "Drafting response with AI...";
         try {
-            const res = await fetch("{{ url_for('emails.generate_reply', email_id=email.id) }}", {
+            const fetcher = window.appPerf && window.appPerf.guardedFetch
+                ? (u, opts) => window.appPerf.guardedFetch('draft-reply', u, opts)
+                : fetch;
+            const res = await fetcher("{{ url_for('emails.generate_reply', email_id=email.id) }}", {
                 method: "POST",
                 headers: { "Content-Type": "application/x-www-form-urlencoded" },
                 body: new URLSearchParams({ tone, intent })
             });
             const data = await res.json();
             if (data.draft) {
+                replyDraftCache.set(cacheKey, data.draft);
                 textarea.value = data.draft;
             }
         } catch (e) {
             textarea.value = "Failed to draft reply. Please try again.";
+        } finally {
+            generateReplyBtn.disabled = false;
         }
     });
 

@@ -593,6 +593,67 @@ class SupabaseAndFullSyncTestCase(unittest.TestCase):
         self.assertNotIn(b"Sent Resume", res_arch.data)
         self.assertNotIn(b"Other User Secret", res_arch.data)
 
+    def test_emails_infinite_scroll_and_more_endpoint_isolation(self):
+        """My Emails renders infinite-scroll container and serves isolated JSON batches on /emails/more."""
+        other = User(username="other2", email="other2@gmail.com")
+        other.set_password("pass")
+        db.session.add(other)
+        db.session.commit()
+
+        from datetime import datetime, timedelta
+
+        base_dt = datetime(2026, 11, 1, 10, 0, 0)
+        batch = []
+        for idx in range(15):
+            batch.append(
+                Email(
+                    user_id=self.existing_user.id,
+                    sender=f"prof{idx}@college.edu",
+                    subject=f"Notice #{idx}",
+                    body=f"Details for notice #{idx}.",
+                    priority="High" if idx % 2 == 0 else "Medium",
+                    category="Academic",
+                    source="gmail_api",
+                    gmail_message_id=f"scroll_msg_{idx}",
+                    gmail_labels=json.dumps(["INBOX"]),
+                    received_date=base_dt + timedelta(hours=idx),
+                )
+            )
+        batch.append(
+            Email(
+                user_id=other.id,
+                sender="private@other.edu",
+                subject="Isolated Other Email",
+                body="Should never appear in existing_user stream.",
+                received_date=base_dt + timedelta(days=5),
+            )
+        )
+        db.session.add_all(batch)
+        db.session.commit()
+
+        with self.client.session_transaction() as sess:
+            sess["_user_id"] = str(self.existing_user.id)
+            sess["_fresh"] = True
+
+        page1_res = self.client.get("/emails/")
+        self.assertEqual(page1_res.status_code, 200)
+        self.assertIn(b"emailsScrollSentinel", page1_res.data)
+        self.assertIn(b"/emails/more", page1_res.data)
+        self.assertNotIn(b'aria-label="Page navigation"', page1_res.data)
+        self.assertNotIn(b"Isolated Other Email", page1_res.data)
+
+        more_res = self.client.get("/emails/more?page=2")
+        self.assertEqual(more_res.status_code, 200)
+        data = more_res.get_json()
+        self.assertEqual(data["status"], "ok")
+        self.assertEqual(data["page"], 2)
+        self.assertEqual(data["total"], 15)
+        self.assertFalse(data["has_next"])
+        self.assertIsNone(data["next_page"])
+        self.assertEqual(len(data["emails"]), 3)
+        returned_subjects = [item["subject"] for item in data["emails"]]
+        self.assertNotIn("Isolated Other Email", returned_subjects)
+
 
 if __name__ == "__main__":
     unittest.main()

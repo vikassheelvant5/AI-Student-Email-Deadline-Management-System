@@ -5,7 +5,7 @@
 
 {% block content %}
 <!-- Gmail Connection Status Bar -->
-<div class="card p-3 mb-3 shadow-sm">
+<div class="card p-3 mb-3">
     <div class="d-flex flex-column flex-lg-row align-items-lg-center justify-content-between gap-3">
         <div class="d-flex align-items-center gap-3">
             <div class="bg-danger text-white rounded-3 p-2 d-flex align-items-center justify-content-center" style="width: 44px; height: 44px;">
@@ -26,10 +26,17 @@
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
-            <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline">
+            <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline-flex align-items-center gap-1">
                 <input type="hidden" name="sync_mode" value="full">
-                <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-1" title="Import ALL existing emails across Inbox, Sent, Archived & normal labels">
-                    <i class="bi bi-cloud-download-fill"></i> Sync All Emails (Full Paginated)
+                <select name="max_items" class="form-select form-select-sm" style="width: auto;" aria-label="Import count">
+                    <option value="">All Emails (Full Paginated)</option>
+                    <option value="100">Up to 100 Emails</option>
+                    <option value="250">Up to 250 Emails</option>
+                    <option value="500">Up to 500 Emails</option>
+                    <option value="1000">Up to 1,000 Emails</option>
+                </select>
+                <button type="submit" class="btn btn-sm btn-primary d-flex align-items-center gap-1" title="Import emails across Inbox, Sent, Archived & normal labels using nextPageToken pagination">
+                    <i class="bi bi-cloud-download-fill"></i> Sync Emails
                 </button>
             </form>
 
@@ -49,15 +56,37 @@
     </div>
 </div>
 
+{% if auth_expired or gmail_error %}
+<div class="alert alert-warning d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-3" role="alert">
+    <div>
+        <i class="bi bi-exclamation-triangle-fill me-1"></i>
+        <strong>{{ 'Gmail Authorization Expired:' if auth_expired else 'Gmail API Notice:' }}</strong>
+        {{ gmail_error or 'Please reconnect your Gmail account to continue importing emails.' }}
+    </div>
+    <a href="{{ url_for('gmail.connect') }}" class="btn btn-sm btn-warning fw-semibold text-dark text-nowrap">
+        <i class="bi bi-google me-1"></i> Reconnect Gmail
+    </a>
+</div>
+{% endif %}
+
 <!-- Live Resumable Background Sync Monitor -->
 <div class="card p-3 mb-4 border-primary-subtle shadow-sm {% if not sync_job or sync_job.status == 'cancelled' %}d-none{% endif %}" id="syncMonitorCard">
     <div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between gap-2 mb-2">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="badge {% if sync_job and sync_job.status in ['running', 'pending'] %}bg-primary{% elif sync_job and sync_job.status == 'paused' %}bg-warning text-dark{% elif sync_job and sync_job.status == 'completed' %}bg-success{% else %}bg-danger{% endif %}" id="syncStatusBadge">
                 {{ (sync_job.status|upper) if sync_job else 'IDLE' }}
             </span>
             <span class="fw-semibold small text-body" id="syncModeText">
-                {{ 'Full Mailbox Import' if sync_job and sync_job.sync_mode == 'full' else 'Incremental Delta Sync' }}
+                {% if sync_job and sync_job.sync_mode == 'incremental' %}
+                Incremental Delta Sync
+                {% elif sync_job and sync_job.max_items %}
+                Paginated Import (Up to {{ sync_job.max_items }} emails)
+                {% else %}
+                Full Mailbox Import (All Pages)
+                {% endif %}
+            </span>
+            <span class="badge bg-secondary-subtle text-secondary tabular-nums" id="syncPercentBadge">
+                {% if sync_job and sync_job.status == 'completed' %}100%{% elif sync_job and sync_job.max_items and sync_job.max_items > 0 %}{{ [99, ((sync_job.imported_count / sync_job.max_items) * 100)|int]|min }}%{% elif sync_job and sync_job.total_estimated > 0 %}{{ [99, ((sync_job.fetched_count / sync_job.total_estimated) * 100)|int]|min }}%{% elif sync_job and sync_job.status in ['running', 'pending'] %}35%{% else %}0%{% endif %}
             </span>
         </div>
 
@@ -86,16 +115,21 @@
         <div class="progress-bar {% if sync_job and sync_job.status in ['running', 'pending'] %}progress-bar-striped progress-bar-animated{% elif sync_job and sync_job.status == 'completed' %}bg-success{% elif sync_job and sync_job.status == 'paused' %}bg-warning{% else %}bg-danger{% endif %}"
              id="syncProgressBar"
              role="progressbar"
-             style="width: {% if sync_job and sync_job.status == 'completed' %}100{% elif sync_job and sync_job.total_estimated > 0 %}{{ [100, ((sync_job.fetched_count / sync_job.total_estimated) * 100)|int]|min }}{% elif sync_job and sync_job.status in ['running', 'pending'] %}35{% else %}0{% endif %}%">
+             style="width: {% if sync_job and sync_job.status == 'completed' %}100{% elif sync_job and sync_job.max_items and sync_job.max_items > 0 %}{{ [99, ((sync_job.imported_count / sync_job.max_items) * 100)|int]|min }}{% elif sync_job and sync_job.total_estimated > 0 %}{{ [99, ((sync_job.fetched_count / sync_job.total_estimated) * 100)|int]|min }}{% elif sync_job and sync_job.status in ['running', 'pending'] %}35{% else %}0{% endif %}%">
         </div>
     </div>
 
-    <div class="d-flex flex-wrap gap-3 small text-secondary" id="syncStatsRow">
+    <div class="d-flex flex-wrap gap-3 small text-secondary tabular-nums" id="syncStatsRow">
         <span>Pages: <strong id="statPages">{{ sync_job.pages_processed if sync_job else 0 }}</strong></span>
         <span>Scanned: <strong id="statFetched">{{ sync_job.fetched_count if sync_job else 0 }}</strong>{% if sync_job and sync_job.total_estimated > 0 %} / ~{{ sync_job.total_estimated }}{% endif %}</span>
-        <span class="text-success">Imported: <strong id="statImported">{{ sync_job.imported_count if sync_job else 0 }}</strong></span>
+        <span class="text-success">Imported: <strong id="statImported">{{ sync_job.imported_count if sync_job else 0 }}</strong>{% if sync_job and sync_job.max_items %} / {{ sync_job.max_items }}{% endif %}</span>
         <span>Duplicates Skipped: <strong id="statSkipped">{{ sync_job.skipped_count if sync_job else 0 }}</strong></span>
         <span class="text-primary">Tasks Extracted: <strong id="statTasks">{{ sync_job.tasks_created if sync_job else 0 }}</strong></span>
+        {% if sync_job and sync_job.has_checkpoint %}
+        <span class="badge bg-info-subtle text-info-emphasis" id="statCheckpoint"><i class="bi bi-bookmark-check me-1"></i>Checkpoint Saved</span>
+        {% else %}
+        <span class="badge bg-info-subtle text-info-emphasis d-none" id="statCheckpoint"><i class="bi bi-bookmark-check me-1"></i>Checkpoint Saved</span>
+        {% endif %}
     </div>
     {% if sync_job and sync_job.error_message %}
     <div class="text-danger small mt-1" id="syncErrorMsg">{{ sync_job.error_message }}</div>
@@ -176,10 +210,10 @@
                         <th style="width: 110px;" class="text-center">Status</th>
                     </tr>
                 </thead>
-                <tbody>
+                <tbody id="gmailMessagesBody">
                     {% if messages %}
                         {% for msg in messages %}
-                        <tr class="{% if msg.already_imported %}opacity-75 bg-body-tertiary{% endif %}">
+                        <tr data-msg-id="{{ msg.id }}" class="{% if msg.already_imported %}opacity-75 bg-body-tertiary{% endif %}">
                             <td>
                                 {% if not msg.already_imported %}
                                 <div class="form-check mb-0">
@@ -238,17 +272,29 @@
             </table>
         </div>
 
-        <!-- Footer / Pagination -->
-        <div class="card-footer bg-body p-3 d-flex align-items-center justify-content-between">
+        <!-- Footer / Single-Page Infinite Scroll -->
+        <div class="card-footer bg-body p-3 d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2" id="gmailScrollSentinel">
             <small class="text-secondary">
-                Showing {{ messages|length }} message(s) on this page (Estimated match count: ~{{ result_size }})
+                Showing <strong id="gmailLoadedCount">{{ messages|length }}</strong> message(s) (Estimated match count: ~<span id="gmailResultEstimate">{{ result_size }}</span>)
+                <span class="badge bg-body-secondary text-secondary ms-1">Headers only &mdash; full bodies import on sync</span>
             </small>
 
-            {% if next_page_token %}
-            <a href="{{ url_for('gmail.inbox', page_token=next_page_token, q=query, preset=filter_preset) }}" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1">
-                Next Page <i class="bi bi-chevron-right"></i>
-            </a>
-            {% endif %}
+            <div class="d-flex align-items-center gap-2">
+                <span class="small text-secondary d-none align-items-center gap-2" id="gmailLoadSpinner">
+                    <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                    Loading more emails...
+                </span>
+                <span class="small text-danger d-none" id="gmailLoadError">
+                    Could not load more emails.
+                    <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="gmailRetryBtn">Retry</button>
+                </span>
+                <button type="button" class="btn btn-sm btn-outline-primary {% if not next_page_token %}d-none{% endif %}" id="gmailLoadMoreBtn">
+                    <i class="bi bi-arrow-down-circle me-1"></i> Scroll or click to load more
+                </button>
+                <span class="small text-secondary {% if next_page_token or not messages %}d-none{% endif %}" id="gmailEndIndicator">
+                    <i class="bi bi-check2-all me-1"></i> All matching messages loaded
+                </span>
+            </div>
         </div>
     </div>
 </form>
@@ -256,12 +302,32 @@
 <script>
 document.addEventListener('DOMContentLoaded', function () {
     const selectAll = document.getElementById('selectAllCheckbox');
-    const checkboxes = document.querySelectorAll('.msg-checkbox');
     const importBtn = document.getElementById('importBtn');
     const countDisplay = document.getElementById('selectedCount');
+    const messagesBody = document.getElementById('gmailMessagesBody');
+    const loadedCountEl = document.getElementById('gmailLoadedCount');
+    const resultEstimateEl = document.getElementById('gmailResultEstimate');
+    const sentinel = document.getElementById('gmailScrollSentinel');
+    const loadSpinner = document.getElementById('gmailLoadSpinner');
+    const loadMoreBtn = document.getElementById('gmailLoadMoreBtn');
+    const loadErrorEl = document.getElementById('gmailLoadError');
+    const retryBtn = document.getElementById('gmailRetryBtn');
+    const endIndicator = document.getElementById('gmailEndIndicator');
+
+    const messagesEndpoint = {{ url_for("gmail.inbox_messages")|tojson }};
+    const activeQuery = {{ query|tojson }};
+    const activePreset = {{ filter_preset|tojson }};
+    let nextPageToken = {{ next_page_token|tojson }};
+
+    const loadedIds = new Set();
+    if (messagesBody) {
+        messagesBody.querySelectorAll('tr[data-msg-id]').forEach(row => {
+            loadedIds.add(row.getAttribute('data-msg-id'));
+        });
+    }
 
     function updateButtonState() {
-        const checked = document.querySelectorAll('.msg-checkbox:checked');
+        const checked = document.querySelectorAll('#gmailMessagesBody .msg-checkbox:checked');
         countDisplay.textContent = checked.length;
         if (checked.length > 0) {
             importBtn.removeAttribute('disabled');
@@ -270,77 +336,233 @@ document.addEventListener('DOMContentLoaded', function () {
         }
     }
 
-    if (selectAll) {
+    if (selectAll && messagesBody) {
         selectAll.addEventListener('change', function () {
-            checkboxes.forEach(cb => {
+            messagesBody.querySelectorAll('.msg-checkbox').forEach(cb => {
                 cb.checked = selectAll.checked;
             });
             updateButtonState();
         });
     }
 
-    checkboxes.forEach(cb => {
-        cb.addEventListener('change', updateButtonState);
-    });
-
-    // Live polling for background sync progress
-    let currentStatus = '{{ sync_job.status if sync_job else "idle" }}';
-    async function pollSyncStatus() {
-        if (currentStatus !== 'running' && currentStatus !== 'pending') {
-            return;
-        }
-        try {
-            const res = await fetch('{{ url_for("gmail.sync_status") }}');
-            if (!res.ok) return;
-            const data = await res.json();
-            if (!data.job) return;
-            const job = data.job;
-            currentStatus = job.status;
-
-            document.getElementById('statPages').textContent = job.pages_processed;
-            document.getElementById('statFetched').textContent = job.fetched_count;
-            document.getElementById('statImported').textContent = job.imported_count;
-            document.getElementById('statSkipped').textContent = job.skipped_count;
-            document.getElementById('statTasks').textContent = job.tasks_created;
-            document.getElementById('syncStatusBadge').textContent = job.status.toUpperCase();
-            if (data.last_sync_at) {
-                document.getElementById('gmailLastSyncText').textContent = data.last_sync_at;
+    if (messagesBody) {
+        messagesBody.addEventListener('change', function (event) {
+            if (event.target && event.target.classList.contains('msg-checkbox')) {
+                updateButtonState();
             }
-
-            const bar = document.getElementById('syncProgressBar');
-            let pct = 35;
-            if (job.status === 'completed') {
-                pct = 100;
-                bar.className = 'progress-bar bg-success';
-                document.getElementById('pauseSyncForm').classList.add('d-none');
-                document.getElementById('cancelSyncForm').classList.add('d-none');
-                document.getElementById('syncStatusBadge').className = 'badge bg-success';
-                setTimeout(() => window.location.reload(), 1200);
-            } else if (job.status === 'paused' || job.status === 'failed') {
-                bar.className = 'progress-bar bg-warning';
-                document.getElementById('pauseSyncForm').classList.add('d-none');
-                document.getElementById('resumeSyncForm').classList.remove('d-none');
-                document.getElementById('syncStatusBadge').className = 'badge bg-warning text-dark';
-                if (job.error_message) {
-                    const errEl = document.getElementById('syncErrorMsg');
-                    errEl.textContent = job.error_message;
-                    errEl.classList.remove('d-none');
-                }
-            } else if (job.total_estimated > 0) {
-                pct = Math.min(95, Math.max(10, Math.round((job.fetched_count / job.total_estimated) * 100)));
-            }
-            bar.style.width = pct + '%';
-
-            if (currentStatus === 'running' || currentStatus === 'pending') {
-                setTimeout(pollSyncStatus, 2000);
-            }
-        } catch (err) {
-            setTimeout(pollSyncStatus, 4000);
-        }
+        });
     }
 
-    if (currentStatus === 'running' || currentStatus === 'pending') {
-        setTimeout(pollSyncStatus, 1500);
+    function createGmailRow(msg) {
+        const tr = document.createElement('tr');
+        tr.setAttribute('data-msg-id', msg.id);
+        if (msg.already_imported) {
+            tr.className = 'opacity-75 bg-body-tertiary';
+        }
+
+        // Checkbox / status icon cell
+        const tdCheck = document.createElement('td');
+        if (!msg.already_imported) {
+            const checkWrap = document.createElement('div');
+            checkWrap.className = 'form-check mb-0';
+            const input = document.createElement('input');
+            input.className = 'form-check-input msg-checkbox';
+            input.type = 'checkbox';
+            input.name = 'selected_messages';
+            input.value = msg.id;
+            checkWrap.appendChild(input);
+            tdCheck.appendChild(checkWrap);
+        } else {
+            const icon = document.createElement('i');
+            icon.className = 'bi bi-check-circle-fill text-success';
+            icon.title = 'Already imported into your database';
+            tdCheck.appendChild(icon);
+        }
+        tr.appendChild(tdCheck);
+
+        // Sender cell
+        const tdSender = document.createElement('td');
+        const senderDiv = document.createElement('div');
+        senderDiv.className = 'text-truncate fw-semibold small';
+        senderDiv.style.maxWidth = '210px';
+        senderDiv.title = msg.sender || '';
+        senderDiv.textContent = msg.sender || 'Unknown Sender';
+        tdSender.appendChild(senderDiv);
+        tr.appendChild(tdSender);
+
+        // Subject & Snippet cell
+        const tdSubject = document.createElement('td');
+        const subjDiv = document.createElement('div');
+        subjDiv.className = 'fw-semibold text-body small text-truncate';
+        subjDiv.style.maxWidth = '460px';
+        subjDiv.title = msg.subject || '';
+        subjDiv.textContent = msg.subject || 'No Subject';
+        const snippetEl = document.createElement('small');
+        snippetEl.className = 'text-secondary text-truncate d-block';
+        snippetEl.style.maxWidth = '460px';
+        snippetEl.textContent = msg.snippet || '';
+        tdSubject.appendChild(subjDiv);
+        tdSubject.appendChild(snippetEl);
+        tr.appendChild(tdSubject);
+
+        // Folder cell
+        const tdFolder = document.createElement('td');
+        const folderName = msg.folder || 'Inbox';
+        const folderBadge = document.createElement('span');
+        if (folderName === 'Inbox') {
+            folderBadge.className = 'badge bg-primary-subtle text-primary';
+        } else if (folderName === 'Sent') {
+            folderBadge.className = 'badge bg-info-subtle text-info-emphasis';
+        } else {
+            folderBadge.className = 'badge bg-secondary-subtle text-secondary';
+        }
+        folderBadge.textContent = folderName;
+        tdFolder.appendChild(folderBadge);
+        tr.appendChild(tdFolder);
+
+        // Received Date cell
+        const tdDate = document.createElement('td');
+        const dateEl = document.createElement('small');
+        dateEl.className = 'text-secondary text-nowrap';
+        dateEl.textContent = msg.date || '';
+        tdDate.appendChild(dateEl);
+        tr.appendChild(tdDate);
+
+        // Status cell
+        const tdStatus = document.createElement('td');
+        tdStatus.className = 'text-center';
+        const statusBadge = document.createElement('span');
+        if (msg.already_imported) {
+            statusBadge.className = 'badge bg-success-subtle text-success border border-success-subtle';
+            const chkIcon = document.createElement('i');
+            chkIcon.className = 'bi bi-check2';
+            statusBadge.appendChild(chkIcon);
+            statusBadge.appendChild(document.createTextNode(' Imported'));
+        } else {
+            statusBadge.className = 'badge bg-primary-subtle text-primary border border-primary-subtle';
+            statusBadge.textContent = 'New';
+        }
+        tdStatus.appendChild(statusBadge);
+        tr.appendChild(tdStatus);
+
+        return tr;
+    }
+
+    async function fetchNextBatch() {
+        const url = new URL(messagesEndpoint, window.location.origin);
+        url.searchParams.set('page_token', nextPageToken);
+        if (activeQuery) url.searchParams.set('q', activeQuery);
+        if (activePreset) url.searchParams.set('preset', activePreset);
+
+        const res = await fetch(url.toString(), {
+            headers: { 'X-Requested-With': 'XMLHttpRequest' },
+        });
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+            if (data.auth_expired && loadErrorEl) {
+                loadErrorEl.innerHTML = 'Gmail authorization expired. <a href="{{ url_for("gmail.connect") }}" class="fw-semibold">Reconnect Gmail</a>';
+            }
+            throw new Error(data.message || 'Failed to fetch more emails.');
+        }
+
+        const fragment = document.createDocumentFragment();
+        let addedCount = 0;
+        (data.messages || []).forEach(msg => {
+            if (msg && msg.id && !loadedIds.has(msg.id)) {
+                loadedIds.add(msg.id);
+                fragment.appendChild(createGmailRow(msg));
+                addedCount += 1;
+            }
+        });
+        if (addedCount > 0 && messagesBody) {
+            messagesBody.appendChild(fragment);
+            if (selectAll && selectAll.checked) {
+                selectAll.checked = false;
+            }
+        }
+
+        nextPageToken = data.next_page_token || null;
+        if (loadedCountEl) loadedCountEl.textContent = loadedIds.size;
+        if (resultEstimateEl && typeof data.result_size === 'number') {
+            resultEstimateEl.textContent = data.result_size;
+        }
+        return addedCount;
+    }
+
+    if (typeof window.initInfiniteScroll === 'function') {
+        window.initInfiniteScroll({
+            sentinel,
+            spinner: loadSpinner,
+            loadMoreBtn,
+            errorEl: loadErrorEl,
+            retryBtn,
+            endIndicator,
+            hasMore: () => Boolean(nextPageToken),
+            fetchNext: fetchNextBatch,
+        });
+    }
+
+    // Live visibility-aware polling for background sync progress (prevents duplicate overlapping fetches)
+    let currentStatus = '{{ sync_job.status if sync_job else "idle" }}';
+    if ((currentStatus === 'running' || currentStatus === 'pending') && window.appPerf) {
+        window.appPerf.createVisibilityPoller(async () => {
+            try {
+                const res = await window.appPerf.guardedFetch('gmail-sync-status', '{{ url_for("gmail.sync_status") }}');
+                if (!res.ok) return true;
+                const data = await res.json();
+                if (!data.job) return false;
+                const job = data.job;
+                currentStatus = job.status;
+
+                document.getElementById('statPages').textContent = job.pages_processed;
+                document.getElementById('statFetched').textContent = job.fetched_count;
+                document.getElementById('statImported').textContent = job.imported_count;
+                document.getElementById('statSkipped').textContent = job.skipped_count;
+                document.getElementById('statTasks').textContent = job.tasks_created;
+                document.getElementById('syncStatusBadge').textContent = job.status.toUpperCase();
+                if (data.last_sync_at) {
+                    document.getElementById('gmailLastSyncText').textContent = data.last_sync_at;
+                }
+
+                const bar = document.getElementById('syncProgressBar');
+                const pctBadge = document.getElementById('syncPercentBadge');
+                const cpBadge = document.getElementById('statCheckpoint');
+                if (cpBadge) cpBadge.classList.toggle('d-none', !job.has_checkpoint);
+
+                let pct = 35;
+                if (job.status === 'completed') {
+                    pct = 100;
+                    bar.className = 'progress-bar bg-success';
+                    document.getElementById('pauseSyncForm').classList.add('d-none');
+                    document.getElementById('cancelSyncForm').classList.add('d-none');
+                    document.getElementById('syncStatusBadge').className = 'badge bg-success';
+                    bar.style.width = '100%';
+                    if (pctBadge) pctBadge.textContent = '100%';
+                    setTimeout(() => window.location.reload(), 900);
+                    return false;
+                } else if (job.status === 'paused' || job.status === 'failed') {
+                    bar.className = job.status === 'failed' ? 'progress-bar bg-danger' : 'progress-bar bg-warning';
+                    document.getElementById('pauseSyncForm').classList.add('d-none');
+                    document.getElementById('resumeSyncForm').classList.remove('d-none');
+                    document.getElementById('syncStatusBadge').className = job.status === 'failed' ? 'badge bg-danger' : 'badge bg-warning text-dark';
+                    if (job.error_message) {
+                        const errEl = document.getElementById('syncErrorMsg');
+                        errEl.textContent = job.error_message;
+                        errEl.classList.remove('d-none');
+                    }
+                    return false;
+                } else if (job.max_items && job.max_items > 0) {
+                    pct = Math.min(99, Math.max(5, Math.round((job.imported_count / job.max_items) * 100)));
+                } else if (job.total_estimated > 0) {
+                    pct = Math.min(95, Math.max(10, Math.round((job.fetched_count / job.total_estimated) * 100)));
+                }
+                bar.style.width = pct + '%';
+                if (pctBadge) pctBadge.textContent = pct + '%';
+                return (currentStatus === 'running' || currentStatus === 'pending');
+            } catch (err) {
+                return true;
+            }
+        }, 2000).start(1200);
     }
 });
 </script>

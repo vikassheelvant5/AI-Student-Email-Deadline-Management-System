@@ -6,14 +6,15 @@
 {% block content %}
 <div class="row justify-content-center">
     <div class="col-lg-8 col-xl-7">
-        <div class="card p-4 p-md-5 text-center shadow-sm border-0">
-            <div class="mx-auto mb-4 bg-danger-subtle text-danger rounded-circle d-flex align-items-center justify-content-center" style="width: 80px; height: 80px;">
+        <div class="card p-4 p-md-5 text-center">
+            <div class="mx-auto mb-4 bg-danger-subtle rounded-circle d-flex align-items-center justify-content-center border" style="width: 80px; height: 80px;">
                 <i class="bi bi-google fs-1"></i>
             </div>
 
             <h3 class="fw-bold mb-2">Authorize Read-Only Gmail Access</h3>
             <p class="text-secondary mx-auto mb-4" style="max-width: 540px;">
-                Separate from your sign-in session, authorize StudentAI to securely synchronize your <strong>Inbox, Sent, Archived, and custom Gmail labels</strong> with background resumable imports.
+                Separate from your sign-in session, authorize StudentAI to securely synchronize your <strong>Inbox,
+                    Sent, Archived, and custom Gmail labels</strong> with background resumable imports.
             </p>
 
             <div class="card bg-body-tertiary border-0 p-3 p-md-4 text-start mb-4">
@@ -23,25 +24,33 @@
                 <ul class="list-unstyled mb-0 small text-secondary d-flex flex-column gap-2">
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Separate Mailbox Permission:</strong> Signing in establishes your account identity; this step separately grants read-only access to fetch emails via the official Gmail API.</span>
+                        <span><strong>Separate Mailbox Permission:</strong> Signing in establishes your account
+                            identity; this step separately grants read-only access to fetch emails via the official
+                            Gmail API.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Read-Only Scope:</strong> We strictly request <code>https://www.googleapis.com/auth/gmail.readonly</code>. We cannot send, delete, archive, or modify your Gmail messages.</span>
+                        <span><strong>Read-Only Scope:</strong> We strictly request
+                            <code>https://www.googleapis.com/auth/gmail.readonly</code>. We cannot send, delete,
+                            archive, or modify your Gmail messages.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Full Mailbox & Resumable Background Sync:</strong> Fetches ALL existing messages across Inbox, Sent, Archived, and labels using full pagination, duplicate detection, and incremental delta syncs.</span>
+                        <span><strong>Full Mailbox & Resumable Background Sync:</strong> Fetches ALL existing messages
+                            across Inbox, Sent, Archived, and labels using full pagination, duplicate detection, and
+                            incremental delta syncs.</span>
                     </li>
                     <li class="d-flex align-items-start gap-2">
                         <i class="bi bi-check-circle-fill text-success mt-1"></i>
-                        <span><strong>Encrypted Backend Token Storage:</strong> OAuth refresh tokens are encrypted at rest on the Flask backend and revocable at any time.</span>
+                        <span><strong>Encrypted Backend Token Storage:</strong> OAuth refresh tokens are encrypted at
+                            rest on the Flask backend and revocable at any time.</span>
                     </li>
                 </ul>
             </div>
 
             <div class="d-flex flex-column flex-sm-row justify-content-center gap-3">
-                <a href="{{ url_for('gmail.connect') }}" class="btn btn-danger btn-lg px-4 d-flex align-items-center justify-content-center gap-2 shadow-sm">
+                <a href="{{ url_for('gmail.connect') }}"
+                    class="btn btn-danger btn-lg px-4 d-flex align-items-center justify-content-center gap-2 shadow-sm">
                     <i class="bi bi-google"></i> Connect Gmail Account
                 </a>
                 <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary btn-lg px-4">
@@ -53,7 +62,9 @@
             <div class="mt-4 pt-3 border-top">
                 <small class="text-muted d-block mb-1">Developer Notice:</small>
                 <small class="text-secondary">
-                    Need to set up Google OAuth credentials? <a href="{{ url_for('gmail.setup_guide') }}" class="text-primary text-decoration-none fw-semibold">View Google Cloud Console Setup Guide <i class="bi bi-arrow-right"></i></a>
+                    Need to set up Google OAuth credentials? <a href="{{ url_for('gmail.setup_guide') }}"
+                        class="text-primary text-decoration-none fw-semibold">View Google Cloud Console Setup Guide <i
+                            class="bi bi-arrow-right"></i></a>
                 </small>
             </div>
             {% endif %}

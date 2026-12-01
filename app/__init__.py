@@ -1,34 +1,66 @@
 import os
 import sqlite3
+import threading
 
-from flask import Flask
+from flask import Flask, request
 from flask_login import LoginManager, current_user
 from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import Engine
+from sqlalchemy.orm import Session
 
 from app.config import config_by_name
-from app.models import Notification, User, UserSettings, db
+from app.models import (
+    BackgroundJob,
+    GmailConnection,
+    GmailSyncJob,
+    Notification,
+    User,
+    UserSettings,
+    db,
+)
+from app.services.cache_service import app_cache
 
 login_manager = LoginManager()
 login_manager.login_view = "auth.login"
 login_manager.login_message = "Please log in to access your student dashboard."
 login_manager.login_message_category = "info"
 
+_engine_id_lock = threading.Lock()
+_next_engine_id = 0
+
+
+def get_engine_cache_id(engine=None) -> int:
+    """Returns a stable unique integer ID for the current SQLAlchemy Engine."""
+    global _next_engine_id
+    eng = engine or db.engine
+    cid = getattr(eng, "_cache_id", None)
+    if cid is None:
+        with _engine_id_lock:
+            cid = getattr(eng, "_cache_id", None)
+            if cid is None:
+                _next_engine_id += 1
+                cid = _next_engine_id
+                eng._cache_id = cid
+    return cid
+
 
 @login_manager.user_loader
 def load_user(user_id):
-    return User.query.get(int(user_id))
+    return db.session.get(User, int(user_id))
 
 
 @event.listens_for(Engine, "connect")
 def _configure_sqlite_connection(dbapi_connection, _connection_record):
-    """Enables SQLite WAL journaling and busy_timeout for safe background sync concurrency."""
+    """Enables SQLite WAL journaling, memory cache, mmap, and busy_timeout."""
     if isinstance(dbapi_connection, sqlite3.Connection):
         cursor = dbapi_connection.cursor()
         try:
             cursor.execute("PRAGMA journal_mode=WAL;")
             cursor.execute("PRAGMA synchronous=NORMAL;")
             cursor.execute("PRAGMA busy_timeout=30000;")
+            cursor.execute("PRAGMA cache_size=-16000;")
+            cursor.execute("PRAGMA temp_store=MEMORY;")
+            cursor.execute("PRAGMA mmap_size=67108864;")
             cursor.execute("PRAGMA foreign_keys=ON;")
         finally:
             cursor.close()
@@ -105,6 +137,42 @@ def _ensure_database_schema():
                             "ALTER TABLE emails ADD COLUMN source VARCHAR(30) DEFAULT 'manual';"
                         )
                     )
+                if "content_hash" not in email_cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE emails ADD COLUMN content_hash VARCHAR(64);"
+                        )
+                    )
+                if "is_important" not in email_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE emails ADD COLUMN is_important BOOLEAN DEFAULT {bool_false};"
+                        )
+                    )
+                if "response_required" not in email_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE emails ADD COLUMN response_required BOOLEAN DEFAULT {bool_false};"
+                        )
+                    )
+                if "response_reason" not in email_cols:
+                    conn.execute(
+                        text("ALTER TABLE emails ADD COLUMN response_reason TEXT;")
+                    )
+                if "ai_insights" not in email_cols:
+                    conn.execute(
+                        text("ALTER TABLE emails ADD COLUMN ai_insights TEXT;")
+                    )
+                if "ai_processed_at" not in email_cols:
+                    conn.execute(
+                        text("ALTER TABLE emails ADD COLUMN ai_processed_at DATETIME;")
+                    )
+                if "ai_edited_by_user" not in email_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE emails ADD COLUMN ai_edited_by_user BOOLEAN DEFAULT {bool_false};"
+                        )
+                    )
                 if "ix_emails_gmail_message_id" not in email_indexes:
                     conn.execute(
                         text(
@@ -120,9 +188,193 @@ def _ensure_database_schema():
                             "CREATE UNIQUE INDEX uq_emails_user_gmail_msg_id ON emails (user_id, gmail_message_id);"
                         )
                     )
-                conn.commit()
+                for idx_sql in (
+                    "CREATE INDEX IF NOT EXISTS ix_emails_content_hash ON emails (content_hash);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_arch_recv ON emails (user_id, is_archived, received_date);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_cat_recv ON emails (user_id, category, received_date);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_prio ON emails (user_id, priority);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_read ON emails (user_id, is_read);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_imp ON emails (user_id, is_important);",
+                    "CREATE INDEX IF NOT EXISTS ix_emails_user_thread ON emails (user_id, gmail_thread_id);",
+                ):
+                    conn.execute(text(idx_sql))
+
+            if "user_settings" in table_names:
+                us_cols = {c["name"] for c in inspector.get_columns("user_settings")}
+                bool_true = "1" if is_sqlite else "TRUE"
+                if "same_day_hours" not in us_cols:
+                    conn.execute(
+                        text("ALTER TABLE user_settings ADD COLUMN same_day_hours INTEGER DEFAULT 12;")
+                    )
+                if "overdue_alerts" not in us_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE user_settings ADD COLUMN overdue_alerts BOOLEAN DEFAULT {bool_true};"
+                        )
+                    )
+
+            if "notifications" in table_names:
+                notif_cols = {c["name"] for c in inspector.get_columns("notifications")}
+                if "is_dismissed" not in notif_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE notifications ADD COLUMN is_dismissed BOOLEAN DEFAULT {bool_false};"
+                        )
+                    )
+
+            if "gmail_sync_jobs" in table_names:
+                gsj_cols = {c["name"] for c in inspector.get_columns("gmail_sync_jobs")}
+                if "max_items" not in gsj_cols:
+                    conn.execute(
+                        text("ALTER TABLE gmail_sync_jobs ADD COLUMN max_items INTEGER;")
+                    )
+
+            if "user_profiles" in table_names:
+                up_cols = {c["name"] for c in inspector.get_columns("user_profiles")}
+                if "current_semester" not in up_cols:
+                    conn.execute(
+                        text("ALTER TABLE user_profiles ADD COLUMN current_semester INTEGER;")
+                    )
+
+            if "placement_requirements" in table_names:
+                pr_cols = {c["name"] for c in inspector.get_columns("placement_requirements")}
+                if "eligible_semesters" not in pr_cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE placement_requirements ADD COLUMN eligible_semesters VARCHAR(100);"
+                        )
+                    )
+
+            if "study_plans" in table_names:
+                sp_cols = {c["name"] for c in inspector.get_columns("study_plans")}
+                if "daily_available_hours" not in sp_cols:
+                    conn.execute(
+                        text(
+                            "ALTER TABLE study_plans ADD COLUMN daily_available_hours FLOAT DEFAULT 4.0;"
+                        )
+                    )
+                if "target_hours" not in sp_cols:
+                    conn.execute(
+                        text("ALTER TABLE study_plans ADD COLUMN target_hours FLOAT DEFAULT 4.0;")
+                    )
+                if "is_edited" not in sp_cols:
+                    conn.execute(
+                        text(
+                            f"ALTER TABLE study_plans ADD COLUMN is_edited BOOLEAN DEFAULT {bool_false};"
+                        )
+                    )
+
+            # 3. Remaining hot-path composite indexes across tables
+            for idx_sql in (
+                "CREATE INDEX IF NOT EXISTS ix_email_summaries_email_id ON email_summaries (email_id);",
+                "CREATE INDEX IF NOT EXISTS ix_tasks_user_status_due ON tasks (user_id, status, due_date);",
+                "CREATE INDEX IF NOT EXISTS ix_tasks_user_cat ON tasks (user_id, category);",
+                "CREATE INDEX IF NOT EXISTS ix_tasks_email_id ON tasks (email_id);",
+                "CREATE INDEX IF NOT EXISTS ix_notif_user_read_sent ON notifications (user_id, is_read, sent_at);",
+                "CREATE INDEX IF NOT EXISTS ix_notif_user_task_type ON notifications (user_id, task_id, notif_type);",
+                "CREATE INDEX IF NOT EXISTS ix_notif_user_dismissed_sent ON notifications (user_id, is_dismissed, sent_at);",
+                "CREATE INDEX IF NOT EXISTS ix_notif_user_email_type ON notifications (user_id, email_id, notif_type);",
+                "CREATE INDEX IF NOT EXISTS ix_egm_group_id ON email_group_members (group_id);",
+                "CREATE INDEX IF NOT EXISTS ix_egm_email_id ON email_group_members (email_id);",
+                "CREATE INDEX IF NOT EXISTS ix_placement_req_email_id ON placement_requirements (email_id);",
+                "CREATE INDEX IF NOT EXISTS ix_elig_user_req ON eligibility_results (user_id, requirement_id);",
+                "CREATE INDEX IF NOT EXISTS ix_cal_user_start ON calendar_events (user_id, start_time);",
+                "CREATE INDEX IF NOT EXISTS ix_gsj_user_id_id ON gmail_sync_jobs (user_id, id);",
+                "CREATE INDEX IF NOT EXISTS ix_bgjob_user_status_id ON background_jobs (user_id, status, id);",
+            ):
+                try:
+                    conn.execute(text(idx_sql))
+                except Exception:
+                    pass
+
+            conn.commit()
     except Exception:
         pass
+
+
+_CACHE_SCOPE_MAP = {
+    "emails": "email",
+    "email_summaries": "email",
+    "tasks": "task",
+    "notifications": "notif",
+    "gmail_connections": "gmail",
+    "gmail_sync_jobs": "gmail",
+    "background_jobs": "job",
+    "user_settings": "all",
+    "user_profiles": "all",
+    "email_groups": "all",
+    "email_group_members": "all",
+    "placement_requirements": "all",
+    "eligibility_results": "all",
+    "study_subjects": "all",
+    "study_topics": "all",
+    "study_plans": "all",
+    "calendar_events": "all",
+}
+
+
+def _collect_invalidation(session: Session, user_id: int | None, scope: str):
+    if not user_id:
+        return
+    inv = session.info.setdefault("_cache_inv", set())
+    inv.add((int(user_id), scope))
+
+
+@event.listens_for(Session, "after_flush")
+def _track_session_mutations(session: Session, _flush_context):
+    for obj in list(session.new) + list(session.dirty) + list(session.deleted):
+        tbl = getattr(obj, "__tablename__", None)
+        scope = _CACHE_SCOPE_MAP.get(tbl)
+        if not scope:
+            continue
+        uid = getattr(obj, "user_id", None)
+        if uid is None and tbl == "email_summaries":
+            em = getattr(obj, "email", None)
+            uid = getattr(em, "user_id", None) if em else None
+        if uid is not None:
+            _collect_invalidation(session, uid, scope)
+
+
+@event.listens_for(Session, "do_orm_execute")
+def _track_bulk_execute(execute_state):
+    if not (execute_state.is_update or execute_state.is_delete):
+        return
+    try:
+        from flask_login import current_user as cu
+
+        uid = cu.id if getattr(cu, "is_authenticated", False) else None
+    except Exception:
+        uid = None
+    stmt = execute_state.statement
+    tbl_name = getattr(getattr(stmt, "table", None), "name", None)
+    scope = _CACHE_SCOPE_MAP.get(tbl_name, "all")
+    if uid is not None:
+        _collect_invalidation(execute_state.session, uid, scope)
+    elif tbl_name in _CACHE_SCOPE_MAP:
+        execute_state.session.info["_cache_clear_all"] = True
+
+
+@event.listens_for(Session, "after_commit")
+def _flush_cache_invalidations(session: Session):
+    try:
+        bind = session.get_bind()
+    except Exception:
+        bind = None
+    clear_all = session.info.pop("_cache_clear_all", False)
+    inv = session.info.pop("_cache_inv", None)
+    if clear_all:
+        app_cache.clear_all()
+        return
+    if inv and bind is not None:
+        eng_id = get_engine_cache_id(bind)
+        for uid, scope in inv:
+            app_cache.bump_revision(eng_id, uid, scope)
+
+
+@event.listens_for(Session, "after_rollback")
+def _clear_pending_invalidations(session: Session):
+    session.info.pop("_cache_clear_all", None)
+    session.info.pop("_cache_inv", None)
 
 
 def create_app(config_name=None):
@@ -144,17 +396,24 @@ def create_app(config_name=None):
         db.create_all()
         _ensure_database_schema()
 
-        # Recover interrupted background Gmail sync jobs left over from restarts
+        # Recover interrupted background Gmail & bulk upload jobs left over from restarts
         if not app.config.get("TESTING"):
             try:
-                from app.models import GmailSyncJob
-
                 GmailSyncJob.query.filter(
                     GmailSyncJob.status.in_(["running", "pending"])
                 ).update(
                     {
                         "status": "paused",
                         "error_message": "Paused after server restart. Click Resume to continue from checkpoint.",
+                    },
+                    synchronize_session=False,
+                )
+                BackgroundJob.query.filter(
+                    BackgroundJob.status.in_(["running", "pending"])
+                ).update(
+                    {
+                        "status": "failed",
+                        "error_message": "Interrupted by server restart.",
                     },
                     synchronize_session=False,
                 )
@@ -165,40 +424,78 @@ def create_app(config_name=None):
     # Context processors for global template variables
     @app.context_processor
     def inject_global_data():
+        if request.endpoint == "static":
+            return {}
+
         from app.services.supabase_auth_service import SupabaseAuthService
 
         sb_configured = SupabaseAuthService.is_configured()
-        if current_user.is_authenticated:
-            unread_count = Notification.query.filter_by(
-                user_id=current_user.id, is_read=False
-            ).count()
-            user_settings = UserSettings.query.filter_by(
-                user_id=current_user.id
-            ).first()
-            user_theme = user_settings.theme if user_settings else "light"
-            from app.models import GmailConnection
-            from app.services.gmail_service import GmailService
-
-            gmail_conn = GmailConnection.query.filter_by(
-                user_id=current_user.id
-            ).first()
-            latest_job = GmailService.get_latest_sync_job(current_user.id)
+        if not current_user.is_authenticated:
             return {
-                "unread_notifications_count": unread_count,
-                "user_theme": user_theme,
-                "gmail_connected": bool(gmail_conn),
-                "gmail_email": gmail_conn.email_address if gmail_conn else None,
+                "unread_notifications_count": 0,
+                "user_theme": "light",
+                "gmail_connected": False,
+                "gmail_email": None,
                 "supabase_configured": sb_configured,
-                "active_sync_job": latest_job,
+                "active_sync_job": None,
+                "active_bg_job": None,
             }
-        return {
-            "unread_notifications_count": 0,
-            "user_theme": "light",
-            "gmail_connected": False,
-            "gmail_email": None,
-            "supabase_configured": sb_configured,
-            "active_sync_job": None,
+
+        eng_id = get_engine_cache_id()
+        uid = current_user.id
+        cached = app_cache.header_cache.get((eng_id, uid, "header"))
+        if cached is not None:
+            out = dict(cached)
+            out["supabase_configured"] = sb_configured
+            return out
+
+        unread_count = Notification.query.filter_by(
+            user_id=uid, is_read=False, is_dismissed=False
+        ).count()
+        user_theme = (
+            db.session.query(UserSettings.theme)
+            .filter_by(user_id=uid)
+            .scalar()
+            or "light"
+        )
+        gmail_email = (
+            db.session.query(GmailConnection.email_address)
+            .filter_by(user_id=uid)
+            .scalar()
+        )
+        latest_sync_row = None
+        if gmail_email:
+            latest_sync = (
+                GmailSyncJob.query.filter_by(user_id=uid)
+                .order_by(GmailSyncJob.id.desc())
+                .first()
+            )
+            latest_sync_row = latest_sync.to_dict() if latest_sync else None
+
+        latest_bg = (
+            BackgroundJob.query.filter(
+                BackgroundJob.user_id == uid,
+                BackgroundJob.status.in_(["pending", "running"]),
+            )
+            .order_by(BackgroundJob.id.desc())
+            .first()
+        )
+
+        payload = {
+            "unread_notifications_count": unread_count,
+            "user_theme": user_theme,
+            "gmail_connected": bool(gmail_email),
+            "gmail_email": gmail_email,
+            "active_sync_job": latest_sync_row,
+            "active_bg_job": latest_bg.to_dict() if latest_bg else None,
         }
+        # Only cache briefly when no active sync/background job needs second-by-second refresh
+        ttl = 1.5 if (latest_sync_row and latest_sync_row["status"] in ("running", "pending")) or latest_bg else 15.0
+        app_cache.header_cache.set((eng_id, uid, "header"), payload, ttl=ttl)
+
+        out = dict(payload)
+        out["supabase_configured"] = sb_configured
+        return out
 
     # Register Blueprints
     from app.routes.analytics import analytics_bp
@@ -210,9 +507,11 @@ def create_app(config_name=None):
     from app.routes.emails import emails_bp
     from app.routes.gmail import gmail_bp
     from app.routes.groups import groups_bp
+    from app.routes.jobs import jobs_bp
     from app.routes.placement import placement_bp
     from app.routes.planner import planner_bp
     from app.routes.reminders import reminders_bp
+    from app.routes.settings import settings_bp
     from app.routes.tasks import tasks_bp
 
     app.register_blueprint(auth_bp)
@@ -228,14 +527,20 @@ def create_app(config_name=None):
     app.register_blueprint(analytics_bp, url_prefix="/analytics")
     app.register_blueprint(api_bp, url_prefix="/api")
     app.register_blueprint(gmail_bp, url_prefix="/gmail")
+    app.register_blueprint(jobs_bp, url_prefix="/jobs")
+    app.register_blueprint(settings_bp, url_prefix="/settings")
 
-    # Initialize background scheduler if not in testing
+    # Initialize background scheduler (skip duplicate parent reloader process)
     if not app.config.get("TESTING"):
-        try:
-            from app.services.scheduler_service import reminder_scheduler
+        should_start_scheduler = (not app.debug) or (
+            os.environ.get("WERKZEUG_RUN_MAIN") == "true"
+        )
+        if should_start_scheduler:
+            try:
+                from app.services.scheduler_service import reminder_scheduler
 
-            reminder_scheduler.init_app(app)
-        except Exception as e:
-            app.logger.warning(f"Could not start background scheduler: {e}")
+                reminder_scheduler.init_app(app)
+            except Exception as e:
+                app.logger.warning(f"Could not start background scheduler: {e}")
 
     return app

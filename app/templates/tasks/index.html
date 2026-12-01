@@ -41,6 +41,68 @@
     </div>
 </div>
 
+<!-- Suggested Tasks from Email AI Analysis -->
+{% if suggested_items %}
+<div class="card p-3 mb-4 border-primary-subtle">
+    <div class="d-flex align-items-center justify-content-between mb-3">
+        <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+            <i class="bi bi-lightbulb-fill text-warning"></i>
+            AI-Suggested Tasks
+            <span class="badge bg-warning-subtle text-warning rounded-pill">{{ suggested_items|length }}</span>
+        </h6>
+        <button class="btn btn-sm btn-outline-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#suggestedTasksBody">
+            <i class="bi bi-chevron-down"></i>
+        </button>
+    </div>
+    <div class="collapse show" id="suggestedTasksBody">
+        <p class="text-secondary small mb-3">These emails have AI-detected action items without a linked task yet. Click <strong>Create Task</strong> to add them.</p>
+        <div class="row g-2">
+            {% for item in suggested_items %}
+            {% set em = item.email %}
+            <div class="col-md-6" id="suggestion-{{ em.id }}">
+                <div class="p-3 rounded-3 border bg-body-tertiary h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-start gap-2 mb-1">
+                            <span class="fw-semibold text-body small text-truncate" style="max-width: 75%;" title="{{ em.subject or '(no subject)' }}">
+                                {{ em.subject or '(no subject)' }}
+                            </span>
+                            <span class="badge {% if em.priority in ('High', 'Critical') %}bg-danger{% elif em.priority == 'Medium' %}bg-warning text-dark{% else %}bg-secondary{% endif %} rounded-pill" style="font-size: 0.65rem; white-space: nowrap;">
+                                {{ em.priority or 'Medium' }}
+                            </span>
+                        </div>
+                        <div class="text-secondary small mb-2">
+                            <i class="bi bi-person-fill me-1"></i>{{ em.sender or 'Unknown' }}
+                            {% if em.received_date %} · <i class="bi bi-calendar3 me-1"></i>{{ em.received_date.strftime('%b %d') }}{% endif %}
+                            {% if em.category %} · <span class="badge bg-secondary-subtle text-secondary" style="font-size: 0.65rem;">{{ em.category }}</span>{% endif %}
+                        </div>
+                        <ul class="small text-body mb-2 ps-3">
+                            {% for act in item.action_items %}
+                            <li>{{ act }}</li>
+                            {% endfor %}
+                        </ul>
+                        {% if item.deadline_label %}
+                        <div class="small text-danger fw-semibold mb-2">
+                            <i class="bi bi-clock me-1"></i>Detected Deadline: {{ item.deadline_label }}
+                        </div>
+                        {% endif %}
+                    </div>
+                    <div class="d-flex gap-2 mt-1">
+                        <a href="{{ url_for('emails.detail', email_id=em.id) }}" class="btn btn-sm btn-outline-secondary py-0 px-2" style="font-size: 0.75rem;">
+                            <i class="bi bi-envelope me-1"></i>View Email
+                        </a>
+                        <button class="btn btn-sm btn-primary py-0 px-2" style="font-size: 0.75rem;"
+                            onclick="createSuggestedTask({{ em.id }}, this)">
+                            <i class="bi bi-plus-lg me-1"></i>Create Task
+                        </button>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+{% endif %}
+
 {% if view_mode == 'kanban' %}
 <!-- Kanban View -->
 <div class="kanban-board mb-4">
@@ -50,14 +112,17 @@
             <span class="fw-bold small text-body d-flex align-items-center gap-2">
                 <i class="bi bi-circle text-secondary"></i> Pending
             </span>
-            <span class="badge bg-secondary-subtle text-secondary rounded-pill">{{ kanban_tasks['Pending']|length }}</span>
+            <span class="badge bg-secondary-subtle text-secondary rounded-pill">{{ kanban_totals.get('Pending', kanban_tasks['Pending']|length) }}</span>
         </div>
-        <div class="kanban-tasks-container">
+        <div class="kanban-tasks-container" data-col-status="Pending">
             {% for t in kanban_tasks['Pending'] %}
                 {% include "tasks/_task_card.html" %}
             {% endfor %}
             {% if not kanban_tasks['Pending'] %}
             <div class="text-center py-4 text-secondary small">No pending tasks.</div>
+            {% endif %}
+            {% if kanban_totals.get('Pending', 0) > kanban_tasks['Pending']|length %}
+            <a href="{{ url_for('tasks.index', view='list', status='Pending', category=category_filter) }}" class="btn btn-sm btn-outline-secondary w-100 mt-1">Show all {{ kanban_totals['Pending'] }} in List</a>
             {% endif %}
         </div>
     </div>
@@ -68,14 +133,17 @@
             <span class="fw-bold small text-body d-flex align-items-center gap-2">
                 <i class="bi bi-arrow-repeat text-primary"></i> In Progress
             </span>
-            <span class="badge bg-primary-subtle text-primary rounded-pill">{{ kanban_tasks['In Progress']|length }}</span>
+            <span class="badge bg-primary-subtle text-primary rounded-pill">{{ kanban_totals.get('In Progress', kanban_tasks['In Progress']|length) }}</span>
         </div>
-        <div class="kanban-tasks-container">
+        <div class="kanban-tasks-container" data-col-status="In Progress">
             {% for t in kanban_tasks['In Progress'] %}
                 {% include "tasks/_task_card.html" %}
             {% endfor %}
             {% if not kanban_tasks['In Progress'] %}
             <div class="text-center py-4 text-secondary small">No tasks in progress.</div>
+            {% endif %}
+            {% if kanban_totals.get('In Progress', 0) > kanban_tasks['In Progress']|length %}
+            <a href="{{ url_for('tasks.index', view='list', status='In Progress', category=category_filter) }}" class="btn btn-sm btn-outline-secondary w-100 mt-1">Show all {{ kanban_totals['In Progress'] }} in List</a>
             {% endif %}
         </div>
     </div>
@@ -86,32 +154,38 @@
             <span class="fw-bold small text-body d-flex align-items-center gap-2">
                 <i class="bi bi-check-circle-fill text-success"></i> Completed
             </span>
-            <span class="badge bg-success-subtle text-success rounded-pill">{{ kanban_tasks['Completed']|length }}</span>
+            <span class="badge bg-success-subtle text-success rounded-pill">{{ kanban_totals.get('Completed', kanban_tasks['Completed']|length) }}</span>
         </div>
-        <div class="kanban-tasks-container">
+        <div class="kanban-tasks-container" data-col-status="Completed">
             {% for t in kanban_tasks['Completed'] %}
                 {% include "tasks/_task_card.html" %}
             {% endfor %}
             {% if not kanban_tasks['Completed'] %}
             <div class="text-center py-4 text-secondary small">No completed tasks yet.</div>
             {% endif %}
+            {% if kanban_totals.get('Completed', 0) > kanban_tasks['Completed']|length %}
+            <a href="{{ url_for('tasks.index', view='list', status='Completed', category=category_filter) }}" class="btn btn-sm btn-outline-secondary w-100 mt-1">Show all {{ kanban_totals['Completed'] }} in List</a>
+            {% endif %}
         </div>
     </div>
 
     <!-- Column 4: Overdue -->
-    <div class="kanban-column border-danger-subtle bg-danger-subtle bg-opacity-10" id="col-Overdue">
-        <div class="kanban-column-header border-danger-subtle">
+    <div class="kanban-column border-danger" id="col-Overdue">
+        <div class="kanban-column-header border-danger">
             <span class="fw-bold small text-danger d-flex align-items-center gap-2">
                 <i class="bi bi-exclamation-triangle-fill text-danger"></i> Overdue
             </span>
-            <span class="badge bg-danger text-white rounded-pill">{{ kanban_tasks['Overdue']|length }}</span>
+            <span class="badge bg-danger">{{ kanban_totals.get('Overdue', kanban_tasks['Overdue']|length) }}</span>
         </div>
-        <div class="kanban-tasks-container">
+        <div class="kanban-tasks-container" data-col-status="Overdue">
             {% for t in kanban_tasks['Overdue'] %}
                 {% include "tasks/_task_card.html" %}
             {% endfor %}
             {% if not kanban_tasks['Overdue'] %}
             <div class="text-center py-4 text-secondary small">Zero overdue tasks! 🎯</div>
+            {% endif %}
+            {% if kanban_totals.get('Overdue', 0) > kanban_tasks['Overdue']|length %}
+            <a href="{{ url_for('tasks.index', view='list', status='Overdue', category=category_filter) }}" class="btn btn-sm btn-outline-danger w-100 mt-1">Show all {{ kanban_totals['Overdue'] }} in List</a>
             {% endif %}
         </div>
     </div>
@@ -125,10 +199,11 @@
             <thead class="table-light">
                 <tr class="small text-secondary">
                     <th style="width: 40px;"></th>
-                    <th>Task Title</th>
+                    <th>Task Title &amp; Source</th>
                     <th>Category</th>
                     <th>Priority</th>
                     <th>Due Date</th>
+                    <th>Created</th>
                     <th>Status</th>
                     <th class="text-end">Actions</th>
                 </tr>
@@ -139,7 +214,7 @@
                     <td>
                         <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
                             <input type="hidden" name="status" value="{% if t.status == 'Completed' %}Pending{% else %}Completed{% endif %}">
-                            <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none">
+                            <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none" title="Toggle Completed">
                                 <i class="bi {% if t.status == 'Completed' %}bi-check-circle-fill text-success fs-5{% else %}bi-circle text-secondary fs-5{% endif %}"></i>
                             </button>
                         </form>
@@ -150,6 +225,11 @@
                         </span>
                         {% if t.description %}
                         <small class="text-secondary d-block text-truncate" style="max-width: 320px;">{{ t.description }}</small>
+                        {% endif %}
+                        {% if t.email_id %}
+                        <a href="{{ url_for('emails.detail', email_id=t.email_id) }}" class="small text-primary text-decoration-none d-inline-block text-truncate" style="max-width: 320px;">
+                            <i class="bi bi-envelope me-1"></i>{{ t.email.subject if t.email else 'Source Email' }}
+                        </a>
                         {% endif %}
                     </td>
                     <td><span class="badge bg-secondary-subtle text-secondary-emphasis">{{ t.category }}</span></td>
@@ -164,24 +244,114 @@
                         {% endif %}
                     </td>
                     <td>
+                        {% if t.created_at %}
+                        <span class="small text-secondary">{{ t.created_at.strftime('%b %d, %Y') }}</span>
+                        {% else %}
+                        <span class="small text-secondary">—</span>
+                        {% endif %}
+                    </td>
+                    <td>
                         <span class="badge {% if t.status == 'Completed' %}bg-success-subtle text-success{% elif t.status == 'Overdue' %}bg-danger text-white{% elif t.status == 'In Progress' %}bg-primary-subtle text-primary{% else %}bg-secondary-subtle text-secondary{% endif %}">
                             {{ t.status }}
                         </span>
                     </td>
                     <td class="text-end">
+                        <button type="button" class="btn btn-sm btn-outline-primary p-1 px-2 me-1"
+                            data-bs-toggle="modal" data-bs-target="#editTaskModal-{{ t.id }}" title="Edit">
+                            <i class="bi bi-pencil"></i>
+                        </button>
                         <form method="POST" action="{{ url_for('tasks.delete', task_id=t.id) }}" class="d-inline" onsubmit="return confirm('Delete this task?');">
                             <button type="submit" class="btn btn-sm btn-outline-danger p-1 px-2"><i class="bi bi-trash"></i></button>
                         </form>
                     </td>
                 </tr>
+                <!-- Edit Modal for list view task -->
+                <div class="modal fade" id="editTaskModal-{{ t.id }}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form method="POST" action="{{ url_for('tasks.edit', task_id=t.id) }}">
+                                <div class="modal-header">
+                                    <h6 class="modal-title fw-bold">Edit Task</h6>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">Task Title</label>
+                                        <input type="text" name="title" class="form-control" value="{{ t.title }}" required>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold text-secondary">Due Date &amp; Time</label>
+                                            <input type="datetime-local" name="due_date" class="form-control"
+                                                value="{{ t.due_date.strftime('%Y-%m-%dT%H:%M') if t.due_date else '' }}">
+                                        </div>
+                                        <div class="col-md-6">
+                                            <label class="form-label small fw-semibold text-secondary">Est. Hours</label>
+                                            <input type="number" step="0.5" name="estimated_hours" class="form-control" value="{{ t.estimated_hours or 2.0 }}">
+                                        </div>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-semibold text-secondary">Category</label>
+                                            <select name="category" class="form-select">
+                                                {% for cat in categories %}
+                                                <option value="{{ cat }}" {% if t.category == cat %}selected{% endif %}>{{ cat }}</option>
+                                                {% endfor %}
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-semibold text-secondary">Priority</label>
+                                            <select name="priority" class="form-select">
+                                                <option value="Critical" {% if t.priority == 'Critical' %}selected{% endif %}>Critical</option>
+                                                <option value="High" {% if t.priority == 'High' %}selected{% endif %}>High</option>
+                                                <option value="Medium" {% if t.priority == 'Medium' %}selected{% endif %}>Medium</option>
+                                                <option value="Low" {% if t.priority == 'Low' %}selected{% endif %}>Low</option>
+                                            </select>
+                                        </div>
+                                        <div class="col-md-4">
+                                            <label class="form-label small fw-semibold text-secondary">Status</label>
+                                            <select name="status" class="form-select">
+                                                <option value="Pending" {% if t.status == 'Pending' %}selected{% endif %}>Pending</option>
+                                                <option value="In Progress" {% if t.status == 'In Progress' %}selected{% endif %}>In Progress</option>
+                                                <option value="Completed" {% if t.status == 'Completed' %}selected{% endif %}>Completed</option>
+                                                <option value="Overdue" {% if t.status == 'Overdue' %}selected{% endif %}>Overdue</option>
+                                            </select>
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">Description</label>
+                                        <textarea name="description" class="form-control" rows="3">{{ t.description or '' }}</textarea>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-primary">Save Changes</button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
                 {% else %}
                 <tr>
-                    <td colspan="7" class="text-center py-4 text-secondary small">No tasks match your filter.</td>
+                    <td colspan="8" class="text-center py-4 text-secondary small">No tasks match your filter.</td>
                 </tr>
                 {% endfor %}
             </tbody>
         </table>
     </div>
+    {% if pagination and pagination.pages > 1 %}
+    <div class="d-flex justify-content-between align-items-center pt-3 border-top mt-3">
+        <small class="text-secondary tabular-nums">Page {{ pagination.page }} of {{ pagination.pages }} ({{ pagination.total }} tasks)</small>
+        <div class="btn-group btn-group-sm">
+            {% if pagination.has_prev %}
+            <a href="{{ url_for('tasks.index', view='list', page=pagination.prev_num, status=status_filter, category=category_filter) }}" class="btn btn-outline-secondary">Previous</a>
+            {% endif %}
+            {% if pagination.has_next %}
+            <a href="{{ url_for('tasks.index', view='list', page=pagination.next_num, status=status_filter, category=category_filter) }}" class="btn btn-outline-primary">Next</a>
+            {% endif %}
+        </div>
+    </div>
+    {% endif %}
 </div>
 {% endif %}
 
@@ -202,7 +372,7 @@
 
                     <div class="row g-2 mb-3">
                         <div class="col-md-6">
-                            <label class="form-label small fw-semibold text-secondary">Due Date & Time</label>
+                            <label class="form-label small fw-semibold text-secondary">Due Date &amp; Time</label>
                             <input type="datetime-local" name="due_date" class="form-control">
                         </div>
                         <div class="col-md-6">
@@ -244,4 +414,43 @@
         </div>
     </div>
 </div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script>
+async function createSuggestedTask(emailId, btn) {
+    if (!btn || btn.disabled) return;
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span>Creating...';
+    try {
+        const res = await fetch(`/tasks/suggest-accept/${emailId}`, { method: 'POST' });
+        const data = await res.json();
+        if (data.status === 'created') {
+            const card = document.getElementById(`suggestion-${emailId}`);
+            if (card) {
+                card.innerHTML = '';
+                const banner = document.createElement('div');
+                banner.className = 'p-3 rounded-3 border bg-success-subtle text-success small fw-semibold';
+                const icon = document.createElement('i');
+                icon.className = 'bi bi-check-circle-fill me-1';
+                banner.appendChild(icon);
+                banner.appendChild(document.createTextNode('Task created: ' + (data.title || 'Task')));
+                card.appendChild(banner);
+            }
+        } else if (data.status === 'duplicate') {
+            btn.innerHTML = '<i class="bi bi-exclamation-triangle me-1"></i>Already exists';
+            btn.disabled = true;
+            btn.className = 'btn btn-sm btn-warning py-0 px-2';
+        } else {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Create Task';
+            alert('Failed to create task. Please try again.');
+        }
+    } catch (e) {
+        btn.disabled = false;
+        btn.innerHTML = '<i class="bi bi-plus-lg me-1"></i>Create Task';
+        console.error('Task creation error:', e);
+    }
+}
+</script>
 {% endblock %}

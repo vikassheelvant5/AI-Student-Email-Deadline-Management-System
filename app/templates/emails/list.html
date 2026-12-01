@@ -4,82 +4,148 @@
 {% block header_title %}Student Communications Repository{% endblock %}
 
 {% block content %}
+{% if tracked_job %}
+<div class="card p-3 mb-4 border-primary-subtle shadow-sm" id="bgImportMonitorCard">
+    <div class="d-flex justify-content-between align-items-center mb-2">
+        <div class="d-flex align-items-center gap-2">
+            <span
+                class="badge {% if tracked_job.status == 'completed' %}bg-success{% elif tracked_job.status == 'failed' %}bg-danger{% else %}bg-primary{% endif %}"
+                id="bgImportBadge">{{ tracked_job.status|upper }}</span>
+            <span class="fw-semibold small text-body" id="bgImportStage">{{ tracked_job.stage_text }}</span>
+        </div>
+        <span class="small text-secondary tabular-nums" id="bgImportCount">{{ tracked_job.processed_items }} / {{
+            tracked_job.total_items }} ({{ tracked_job.percent }}%)</span>
+    </div>
+    <div class="progress" style="height: 8px;">
+        <div class="progress-bar progress-bar-striped progress-bar-animated" id="bgImportBar" role="progressbar"
+            style="width: {{ tracked_job.percent }}%"></div>
+    </div>
+</div>
+{% endif %}
+
 <div class="card p-3 mb-4">
+    {% if thread_filter %}
+    <div class="alert alert-info py-2 px-3 mb-2 d-flex justify-content-between align-items-center small">
+        <span><i class="bi bi-diagram-2 me-1"></i> Showing emails from Gmail conversation thread:
+            <code>{{ thread_filter }}</code></span>
+        <a href="{{ url_for('emails.list_emails') }}" class="btn btn-sm btn-outline-secondary py-0">Show All</a>
+    </div>
+    {% endif %}
     <!-- Search & Filter Bar -->
     <form method="GET" action="{{ url_for('emails.list_emails') }}" class="row g-2 align-items-center">
-        <div class="col-md-3">
-            <div class="input-group">
-                <span class="input-group-text bg-body-tertiary border-end-0 text-secondary"><i class="bi bi-search"></i></span>
-                <input type="text" name="q" class="form-control border-start-0 ps-0" placeholder="Search subject, sender, body..." value="{{ search_query }}">
+        <div class="col-lg-3 col-md-6">
+            <div class="input-group input-group-sm">
+                <span class="input-group-text bg-body-tertiary border-end-0 text-secondary"><i
+                        class="bi bi-search"></i></span>
+                <input type="text" name="q" class="form-control border-start-0 ps-0"
+                    placeholder="Search subject, sender, body..." value="{{ search_query }}">
             </div>
         </div>
 
-        <div class="col-md-2">
-            <select name="category" class="form-select">
-                <option value="All" {% if not category_filter or category_filter == 'All' %}selected{% endif %}>All Categories</option>
+        <div class="col-lg-2 col-md-3">
+            <select name="category" class="form-select form-select-sm" aria-label="Filter by category">
+                <option value="All" {% if not category_filter or category_filter=='All' %}selected{% endif %}>All
+                    Categories</option>
                 {% for cat in categories %}
-                <option value="{{ cat }}" {% if category_filter == cat %}selected{% endif %}>{{ cat }}</option>
+                <option value="{{ cat }}" {% if category_filter==cat %}selected{% endif %}>{{ cat }}</option>
                 {% endfor %}
             </select>
         </div>
 
-        <div class="col-md-2">
-            <select name="folder" class="form-select">
-                <option value="" {% if not folder_filter %}selected{% endif %}>All Folders / Sources</option>
-                <option value="gmail_all" {% if folder_filter == 'gmail_all' %}selected{% endif %}>All Gmail Synced</option>
-                <option value="gmail_inbox" {% if folder_filter == 'gmail_inbox' %}selected{% endif %}>Gmail Inbox</option>
-                <option value="gmail_sent" {% if folder_filter == 'gmail_sent' %}selected{% endif %}>Gmail Sent</option>
-                <option value="gmail_archived" {% if folder_filter == 'gmail_archived' %}selected{% endif %}>Gmail Archived</option>
-                <option value="manual" {% if folder_filter == 'manual' %}selected{% endif %}>Uploaded / Manual</option>
+        <div class="col-lg-2 col-md-3">
+            <select name="priority" class="form-select form-select-sm" aria-label="Filter by priority">
+                <option value="All" {% if not priority_filter or priority_filter=='All' %}selected{% endif %}>All
+                    Priorities</option>
+                <option value="High" {% if priority_filter=='High' %}selected{% endif %}>High</option>
+                <option value="Medium" {% if priority_filter=='Medium' %}selected{% endif %}>Medium</option>
+                <option value="Low" {% if priority_filter=='Low' %}selected{% endif %}>Low</option>
+                {% if priority_filter=='Critical' %}
+                <option value="Critical" selected>Critical (Legacy)</option>
+                {% endif %}
             </select>
         </div>
 
-        <div class="col-md-2">
-            <select name="priority" class="form-select">
-                <option value="All" {% if not priority_filter or priority_filter == 'All' %}selected{% endif %}>All Priorities</option>
-                <option value="Critical" {% if priority_filter == 'Critical' %}selected{% endif %}>Critical</option>
-                <option value="High" {% if priority_filter == 'High' %}selected{% endif %}>High</option>
-                <option value="Medium" {% if priority_filter == 'Medium' %}selected{% endif %}>Medium</option>
-                <option value="Low" {% if priority_filter == 'Low' %}selected{% endif %}>Low</option>
+        <div class="col-lg-2 col-md-4">
+            <select name="status" class="form-select form-select-sm" aria-label="Filter by status">
+                <option value="" {% if not status_filter %}selected{% endif %}>All Status</option>
+                <option value="unread" {% if status_filter=='unread' %}selected{% endif %}>Unread Only</option>
+                <option value="read" {% if status_filter=='read' %}selected{% endif %}>Read Only</option>
+                <option value="important" {% if status_filter=='important' %}selected{% endif %}>Important Only</option>
             </select>
         </div>
 
-        <div class="col-md-2">
-            <select name="sort" class="form-select">
-                <option value="date_desc" {% if sort_by == 'date_desc' %}selected{% endif %}>Newest First</option>
-                <option value="date_asc" {% if sort_by == 'date_asc' %}selected{% endif %}>Oldest First</option>
-                <option value="priority_desc" {% if sort_by == 'priority_desc' %}selected{% endif %}>Highest Priority</option>
+        <div class="col-lg-3 col-md-4">
+            <select name="folder" class="form-select form-select-sm" aria-label="Filter by folder">
+                <option value="" {% if not folder_filter %}selected{% endif %}>All Sources</option>
+                <option value="gmail_all" {% if folder_filter=='gmail_all' %}selected{% endif %}>All Gmail Synced
+                </option>
+                <option value="gmail_inbox" {% if folder_filter=='gmail_inbox' %}selected{% endif %}>Gmail Inbox
+                </option>
+                <option value="gmail_sent" {% if folder_filter=='gmail_sent' %}selected{% endif %}>Gmail Sent</option>
+                <option value="gmail_archived" {% if folder_filter=='gmail_archived' %}selected{% endif %}>Gmail
+                    Archived</option>
+                <option value="manual" {% if folder_filter=='manual' %}selected{% endif %}>Uploaded / Manual</option>
             </select>
         </div>
 
-        <div class="col-md-1 d-flex gap-1">
-            <button type="submit" class="btn btn-outline-primary w-100" title="Apply Filters">
-                <i class="bi bi-funnel"></i>
-            </button>
-            <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary" title="Reset Filters">
-                <i class="bi bi-arrow-counterclockwise"></i>
-            </a>
+        <div class="col-12 d-flex flex-wrap justify-content-between align-items-center gap-2 pt-1 border-top mt-2">
+            <div class="d-flex align-items-center gap-2">
+                <label class="small text-secondary text-nowrap mb-0">Sort:</label>
+                <select name="sort" class="form-select form-select-sm" style="width: auto;" aria-label="Sort emails">
+                    <option value="date_desc" {% if sort_by=='date_desc' %}selected{% endif %}>Newest First</option>
+                    <option value="date_asc" {% if sort_by=='date_asc' %}selected{% endif %}>Oldest First</option>
+                    <option value="priority_desc" {% if sort_by=='priority_desc' %}selected{% endif %}>Highest Priority
+                    </option>
+                    <option value="important_first" {% if sort_by=='important_first' %}selected{% endif %}>Important
+                        First</option>
+                </select>
+            </div>
+            <div class="d-flex align-items-center gap-2">
+                <button type="submit" class="btn btn-sm btn-primary" title="Apply Filters">
+                    <i class="bi bi-funnel me-1"></i> Apply Filters
+                </button>
+                <a href="{{ url_for('emails.list_emails') }}" class="btn btn-sm btn-outline-secondary"
+                    title="Reset Filters">
+                    <i class="bi bi-arrow-counterclockwise me-1"></i> Reset
+                </a>
+            </div>
         </div>
     </form>
 </div>
 
 <!-- Email Cards List -->
 {% if emails %}
-<div class="d-flex flex-column gap-3 mb-4">
+<div class="d-flex flex-column gap-3 mb-4" id="emailsCardList">
     {% for email in emails %}
-    <div class="card p-3 border-start border-4 {% if email.priority == 'Critical' %}border-danger{% elif email.priority == 'High' %}border-warning{% elif email.priority == 'Medium' %}border-info{% else %}border-secondary{% endif %}">
+    <div data-email-id="{{ email.id }}"
+        class="card dribbble-email-card p-3 border-start border-4 {% if not email.is_read %}shadow-sm{% else %}opacity-95{% endif %} {% if email.priority == 'Critical' %}border-danger{% elif email.priority == 'High' %}border-primary{% elif email.priority == 'Medium' %}border-info{% else %}border-secondary{% endif %}">
         <div class="d-flex flex-column flex-md-row justify-content-between align-items-start gap-2 mb-2">
             <div class="flex-grow-1">
                 <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
-                    <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="fw-bold fs-6 text-body text-decoration-none hover-primary">
+                    <a href="{{ url_for('emails.detail', email_id=email.id) }}"
+                        class="fs-6 text-body text-decoration-none hover-primary {% if not email.is_read %}fw-bold{% else %}fw-semibold{% endif %}">
                         {{ email.subject }}
                     </a>
                     {% if not email.is_read %}
-                    <span class="badge bg-primary-subtle text-primary rounded-pill" style="font-size: 0.65rem;">New</span>
+                    <span class="badge bg-primary-subtle text-primary rounded-pill js-read-badge"
+                        style="font-size: 0.68rem;">Unread</span>
+                    {% else %}
+                    <span class="badge bg-body-secondary text-secondary rounded-pill js-read-badge"
+                        style="font-size: 0.68rem;">Read</span>
+                    {% endif %}
+                    <span
+                        class="badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill js-imp-badge {% if not email.is_important %}d-none{% endif %}"
+                        style="font-size: 0.68rem;">
+                        <i class="bi bi-star-fill text-warning me-1"></i>Important
+                    </span>
+                    {% if email.response_required %}
+                    <span class="badge bg-info-subtle text-info-emphasis rounded-pill" style="font-size: 0.68rem;">
+                        <i class="bi bi-reply-fill me-1"></i>Reply Needed
+                    </span>
                     {% endif %}
                     {% set g_folder = email.get_gmail_folder() %}
                     {% if g_folder %}
-                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.65rem;">
+                    <span class="badge bg-secondary-subtle text-secondary rounded-pill" style="font-size: 0.68rem;">
                         <i class="bi bi-google text-danger me-1"></i>Gmail {{ g_folder }}
                     </span>
                     {% endif %}
@@ -91,10 +157,31 @@
                 </div>
             </div>
 
-            <div class="d-flex align-items-center gap-2">
-                <span class="badge badge-priority-{{ email.priority|lower }}" style="font-size: 0.75rem;">
+            <div class="d-flex align-items-center gap-1 flex-wrap">
+                <span class="badge badge-priority-{{ email.priority|lower }} me-1" style="font-size: 0.75rem;">
                     {{ email.priority }} Priority
                 </span>
+
+                <form method="POST" action="{{ url_for('emails.toggle_important', email_id=email.id) }}"
+                    class="d-inline js-toggle-form" data-toggle-kind="important" data-email-id="{{ email.id }}">
+                    <button type="submit"
+                        class="btn btn-sm {% if email.is_important %}btn-warning text-dark{% else %}btn-outline-warning text-body{% endif %} js-imp-btn"
+                        title="{% if email.is_important %}Remove Important{% else %}Mark as Important{% endif %}"
+                        aria-label="Toggle Important">
+                        <i class="bi {% if email.is_important %}bi-star-fill{% else %}bi-star{% endif %}"></i>
+                    </button>
+                </form>
+
+                <form method="POST" action="{{ url_for('emails.toggle_read', email_id=email.id) }}"
+                    class="d-inline js-toggle-form" data-toggle-kind="read" data-email-id="{{ email.id }}">
+                    <button type="submit" class="btn btn-sm btn-outline-secondary js-read-btn"
+                        title="{% if email.is_read %}Mark as Unread{% else %}Mark as Read{% endif %}"
+                        aria-label="Toggle Read Status">
+                        <i
+                            class="bi {% if email.is_read %}bi-envelope-open{% else %}bi-envelope-fill text-primary{% endif %}"></i>
+                    </button>
+                </form>
+
                 <a href="{{ url_for('emails.detail', email_id=email.id) }}" class="btn btn-sm btn-outline-primary">
                     View AI Analysis <i class="bi bi-chevron-right"></i>
                 </a>
@@ -105,13 +192,13 @@
         <div class="bg-body-tertiary rounded-3 p-2 px-3 mt-2 border">
             <div class="d-flex align-items-center gap-2 mb-1">
                 <i class="bi bi-stars text-primary small"></i>
-                <small class="fw-semibold text-secondary text-uppercase" style="font-size: 0.68rem;">AI Summary</small>
+                <small class="fw-semibold text-secondary">AI Summary</small>
             </div>
             <p class="small text-body mb-0">
                 {% if email.summaries %}
-                    {{ email.summaries[0].short_summary }}
+                {{ email.summaries[0].short_summary }}
                 {% else %}
-                    {{ email.body[:220] }}...
+                {{ email.body[:220] }}...
                 {% endif %}
             </p>
         </div>
@@ -122,7 +209,8 @@
         {% if d_count > 0 or a_count > 0 %}
         <div class="d-flex align-items-center gap-3 mt-2 pt-2 border-top small text-secondary">
             {% if d_count > 0 %}
-            <span><i class="bi bi-calendar-event text-danger"></i> <strong>{{ d_count }}</strong> deadline(s) detected</span>
+            <span><i class="bi bi-calendar-event text-danger"></i> <strong>{{ d_count }}</strong> deadline(s)
+                detected</span>
             {% endif %}
             {% if a_count > 0 %}
             <span><i class="bi bi-check2-square text-success"></i> <strong>{{ a_count }}</strong> action item(s)</span>
@@ -133,28 +221,394 @@
     {% endfor %}
 </div>
 
-<!-- Pagination -->
-{% if pagination.pages > 1 %}
-<nav aria-label="Page navigation">
-    <ul class="pagination justify-content-center">
-        <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.prev_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">Previous</a>
-        </li>
-        {% for p in pagination.iter_pages(left_edge=1, right_edge=1, left_current=2, right_current=2) %}
-            {% if p %}
-                <li class="page-item {% if p == pagination.page %}active{% endif %}">
-                    <a class="page-link" href="{{ url_for('emails.list_emails', page=p, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">{{ p }}</a>
-                </li>
+<!-- Pagination + Single-Page Infinite Scroll Footer -->
+<div class="card p-3 mb-4 d-flex flex-column gap-3" id="emailsScrollSentinel">
+    <div class="d-flex flex-column flex-sm-row align-items-center justify-content-between gap-2">
+        <small class="text-secondary">
+            Showing <strong id="emailsLoadedCount">{{ emails|length }}</strong> of <strong id="emailsTotalCount">{{
+                pagination.total }}</strong> email(s)
+            (Page {{ pagination.page }} of {{ pagination.pages or 1 }})
+        </small>
+
+        <div class="d-flex align-items-center gap-2">
+            <span class="small text-secondary d-none align-items-center gap-2" id="emailsLoadSpinner">
+                <span class="spinner-border spinner-border-sm text-primary" role="status" aria-hidden="true"></span>
+                Loading more emails...
+            </span>
+            <span class="small text-danger d-none" id="emailsLoadError">
+                Could not load more emails.
+                <button type="button" class="btn btn-link btn-sm p-0 align-baseline" id="emailsRetryBtn">Retry</button>
+            </span>
+            <button type="button"
+                class="btn btn-sm btn-outline-primary {% if not pagination.has_next %}d-none{% endif %}"
+                id="emailsLoadMoreBtn">
+                <i class="bi bi-arrow-down-circle me-1"></i> Scroll or click to load more
+            </button>
+            <span class="small text-secondary {% if pagination.has_next %}d-none{% endif %}" id="emailsEndIndicator">
+                <i class="bi bi-check2-all me-1"></i> All emails loaded
+            </span>
+        </div>
+    </div>
+
+    {% if pagination.pages > 1 %}
+    <nav aria-label="Emails Pagination" class="d-flex justify-content-center border-top pt-2">
+        <ul class="pagination pagination-sm mb-0 flex-wrap gap-1">
+            <li class="page-item {% if not pagination.has_prev %}disabled{% endif %}">
+                <a class="page-link"
+                    href="{{ url_for('emails.list_emails', page=pagination.prev_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, status=status_filter, thread_id=thread_filter, sort=sort_by) if pagination.has_prev else '#' }}">Previous</a>
+            </li>
+            {% for p_num in pagination.iter_pages(left_edge=1, left_current=1, right_current=2, right_edge=1) %}
+            {% if p_num %}
+            <li class="page-item {% if p_num == pagination.page %}active{% endif %}">
+                <a class="page-link"
+                    href="{{ url_for('emails.list_emails', page=p_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, status=status_filter, thread_id=thread_filter, sort=sort_by) }}">{{
+                    p_num }}</a>
+            </li>
             {% else %}
-                <li class="page-item disabled"><span class="page-link">…</span></li>
+            <li class="page-item disabled"><span class="page-link">&hellip;</span></li>
             {% endif %}
-        {% endfor %}
-        <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
-            <a class="page-link" href="{{ url_for('emails.list_emails', page=pagination.next_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, sort=sort_by) }}">Next</a>
-        </li>
-    </ul>
-</nav>
-{% endif %}
+            {% endfor %}
+            <li class="page-item {% if not pagination.has_next %}disabled{% endif %}">
+                <a class="page-link"
+                    href="{{ url_for('emails.list_emails', page=pagination.next_num, q=search_query, category=category_filter, priority=priority_filter, folder=folder_filter, status=status_filter, thread_id=thread_filter, sort=sort_by) if pagination.has_next else '#' }}">Next</a>
+            </li>
+        </ul>
+    </nav>
+    {% endif %}
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function () {
+        const listContainer = document.getElementById('emailsCardList');
+        const sentinel = document.getElementById('emailsScrollSentinel');
+        const loadedCountEl = document.getElementById('emailsLoadedCount');
+        const totalCountEl = document.getElementById('emailsTotalCount');
+        const spinnerEl = document.getElementById('emailsLoadSpinner');
+        const loadMoreBtn = document.getElementById('emailsLoadMoreBtn');
+        const errorEl = document.getElementById('emailsLoadError');
+        const retryBtn = document.getElementById('emailsRetryBtn');
+        const endIndicator = document.getElementById('emailsEndIndicator');
+
+        const moreEndpoint = {{ url_for("emails.list_emails_more")|tojson }};
+        const filterState = {
+            q: {{ search_query|tojson }},
+            category: {{ category_filter|tojson }},
+            priority: {{ priority_filter|tojson }},
+            folder: {{ folder_filter|tojson }},
+            status: {{ status_filter|tojson }},
+            thread_id: {{ thread_filter|tojson }},
+            sort: {{ sort_by|tojson }},
+        };
+
+        let nextPage = {{ (pagination.next_num if pagination.has_next else none)|tojson }};
+
+    const loadedIds = new Set();
+    if (listContainer) {
+        listContainer.querySelectorAll('[data-email-id]').forEach(card => {
+            loadedIds.add(String(card.getAttribute('data-email-id')));
+        });
+    }
+
+    function priorityBorderClass(priority) {
+        if (priority === 'Critical') return 'border-danger';
+        if (priority === 'High') return 'border-primary';
+        if (priority === 'Medium') return 'border-info';
+        return 'border-secondary';
+    }
+
+    function buildMetaSpan(iconClass, text) {
+        const span = document.createElement('span');
+        const icon = document.createElement('i');
+        icon.className = iconClass;
+        span.appendChild(icon);
+        span.appendChild(document.createTextNode(' ' + (text || '')));
+        return span;
+    }
+
+    function buildEmailCard(item) {
+        const pri = item.priority || 'Low';
+        const card = document.createElement('div');
+        card.setAttribute('data-email-id', String(item.id));
+        card.className = 'card dribbble-email-card p-3 border-start border-4 ' + priorityBorderClass(pri);
+
+        // Header row
+        const headerRow = document.createElement('div');
+        headerRow.className = 'd-flex flex-column flex-md-row justify-content-between align-items-start gap-2 mb-2';
+
+        const leftCol = document.createElement('div');
+        leftCol.className = 'flex-grow-1';
+
+        const titleRow = document.createElement('div');
+        titleRow.className = 'd-flex align-items-center gap-2 mb-1 flex-wrap';
+        const subjectLink = document.createElement('a');
+        subjectLink.href = item.detail_url;
+        subjectLink.className = 'fs-6 text-body text-decoration-none hover-primary ' + (item.is_read ? 'fw-semibold' : 'fw-bold');
+        subjectLink.textContent = item.subject || 'No Subject';
+        titleRow.appendChild(subjectLink);
+
+        const readBadge = document.createElement('span');
+        readBadge.className = item.is_read
+            ? 'badge bg-body-secondary text-secondary rounded-pill js-read-badge'
+            : 'badge bg-primary-subtle text-primary rounded-pill js-read-badge';
+        readBadge.style.fontSize = '0.68rem';
+        readBadge.textContent = item.is_read ? 'Read' : 'Unread';
+        titleRow.appendChild(readBadge);
+
+        const impBadge = document.createElement('span');
+        impBadge.className = 'badge bg-warning-subtle text-warning-emphasis border border-warning-subtle rounded-pill js-imp-badge' + (item.is_important ? '' : ' d-none');
+        impBadge.style.fontSize = '0.68rem';
+        const starBadgeIcon = document.createElement('i');
+        starBadgeIcon.className = 'bi bi-star-fill text-warning me-1';
+        impBadge.appendChild(starBadgeIcon);
+        impBadge.appendChild(document.createTextNode('Important'));
+        titleRow.appendChild(impBadge);
+
+        if (item.gmail_folder) {
+            const folderBadge = document.createElement('span');
+            folderBadge.className = 'badge bg-secondary-subtle text-secondary rounded-pill';
+            folderBadge.style.fontSize = '0.68rem';
+            const gIcon = document.createElement('i');
+            gIcon.className = 'bi bi-google text-danger me-1';
+            folderBadge.appendChild(gIcon);
+            folderBadge.appendChild(document.createTextNode('Gmail ' + item.gmail_folder));
+            titleRow.appendChild(folderBadge);
+        }
+        leftCol.appendChild(titleRow);
+
+        const metaRow = document.createElement('div');
+        metaRow.className = 'text-secondary small d-flex align-items-center gap-3 flex-wrap';
+        metaRow.appendChild(buildMetaSpan('bi bi-person', item.sender));
+        metaRow.appendChild(buildMetaSpan('bi bi-clock', item.received_date));
+        metaRow.appendChild(buildMetaSpan('bi bi-tag', item.category));
+        leftCol.appendChild(metaRow);
+        headerRow.appendChild(leftCol);
+
+        const rightCol = document.createElement('div');
+        rightCol.className = 'd-flex align-items-center gap-1 flex-wrap';
+        const priBadge = document.createElement('span');
+        priBadge.className = 'badge badge-priority-' + pri.toLowerCase() + ' me-1';
+        priBadge.style.fontSize = '0.75rem';
+        priBadge.textContent = pri + ' Priority';
+        rightCol.appendChild(priBadge);
+
+        if (item.toggle_important_url) {
+            const impForm = document.createElement('form');
+            impForm.method = 'POST';
+            impForm.action = item.toggle_important_url;
+            impForm.className = 'd-inline js-toggle-form';
+            impForm.dataset.toggleKind = 'important';
+            impForm.dataset.emailId = String(item.id);
+            const impBtn = document.createElement('button');
+            impBtn.type = 'submit';
+            impBtn.className = 'btn btn-sm js-imp-btn ' + (item.is_important ? 'btn-warning text-dark' : 'btn-outline-warning text-body');
+            impBtn.title = item.is_important ? 'Remove Important' : 'Mark as Important';
+            impBtn.setAttribute('aria-label', 'Toggle Important');
+            const iIcon = document.createElement('i');
+            iIcon.className = 'bi ' + (item.is_important ? 'bi-star-fill' : 'bi-star');
+            impBtn.appendChild(iIcon);
+            impForm.appendChild(impBtn);
+            rightCol.appendChild(impForm);
+        }
+
+        if (item.toggle_read_url) {
+            const readForm = document.createElement('form');
+            readForm.method = 'POST';
+            readForm.action = item.toggle_read_url;
+            readForm.className = 'd-inline js-toggle-form';
+            readForm.dataset.toggleKind = 'read';
+            readForm.dataset.emailId = String(item.id);
+            const readBtn = document.createElement('button');
+            readBtn.type = 'submit';
+            readBtn.className = 'btn btn-sm btn-outline-secondary js-read-btn';
+            readBtn.title = item.is_read ? 'Mark as Unread' : 'Mark as Read';
+            readBtn.setAttribute('aria-label', 'Toggle Read Status');
+            const rIcon = document.createElement('i');
+            rIcon.className = 'bi ' + (item.is_read ? 'bi-envelope-open' : 'bi-envelope-fill text-primary');
+            readBtn.appendChild(rIcon);
+            readForm.appendChild(readBtn);
+            rightCol.appendChild(readForm);
+        }
+
+        const viewBtn = document.createElement('a');
+        viewBtn.href = item.detail_url;
+        viewBtn.className = 'btn btn-sm btn-outline-primary';
+        viewBtn.appendChild(document.createTextNode('View AI Analysis '));
+        const chev = document.createElement('i');
+        chev.className = 'bi bi-chevron-right';
+        viewBtn.appendChild(chev);
+        rightCol.appendChild(viewBtn);
+        headerRow.appendChild(rightCol);
+        card.appendChild(headerRow);
+
+        // AI Summary Preview
+        const summaryBox = document.createElement('div');
+        summaryBox.className = 'bg-body-tertiary rounded-3 p-2 px-3 mt-2 border';
+        const summaryHdr = document.createElement('div');
+        summaryHdr.className = 'd-flex align-items-center gap-2 mb-1';
+        const starIcon = document.createElement('i');
+        starIcon.className = 'bi bi-stars text-primary small';
+        const summaryLabel = document.createElement('small');
+        summaryLabel.className = 'fw-semibold text-secondary';
+        summaryLabel.textContent = 'AI Summary';
+        summaryHdr.appendChild(starIcon);
+        summaryHdr.appendChild(summaryLabel);
+        summaryBox.appendChild(summaryHdr);
+
+        const summaryP = document.createElement('p');
+        summaryP.className = 'small text-body mb-0';
+        summaryP.textContent = item.summary || '';
+        summaryBox.appendChild(summaryP);
+        card.appendChild(summaryBox);
+
+        // Deadlines & Action items count footer
+        if (item.deadlines_count > 0 || item.action_items_count > 0) {
+            const countsRow = document.createElement('div');
+            countsRow.className = 'd-flex align-items-center gap-3 mt-2 pt-2 border-top small text-secondary';
+            if (item.deadlines_count > 0) {
+                const dSpan = document.createElement('span');
+                const dIcon = document.createElement('i');
+                dIcon.className = 'bi bi-calendar-event text-danger';
+                const dStrong = document.createElement('strong');
+                dStrong.textContent = String(item.deadlines_count);
+                dSpan.appendChild(dIcon);
+                dSpan.appendChild(document.createTextNode(' '));
+                dSpan.appendChild(dStrong);
+                dSpan.appendChild(document.createTextNode(' deadline(s) detected'));
+                countsRow.appendChild(dSpan);
+            }
+            if (item.action_items_count > 0) {
+                const aSpan = document.createElement('span');
+                const aIcon = document.createElement('i');
+                aIcon.className = 'bi bi-check2-square text-success';
+                const aStrong = document.createElement('strong');
+                aStrong.textContent = String(item.action_items_count);
+                aSpan.appendChild(aIcon);
+                aSpan.appendChild(document.createTextNode(' '));
+                aSpan.appendChild(aStrong);
+                aSpan.appendChild(document.createTextNode(' action item(s)'));
+                countsRow.appendChild(aSpan);
+            }
+            card.appendChild(countsRow);
+        }
+
+        return card;
+    }
+
+    async function fetchNextEmailsPage() {
+        const url = new URL(moreEndpoint, window.location.origin);
+        url.searchParams.set('page', String(nextPage));
+        Object.entries(filterState).forEach(([key, val]) => {
+            if (val) url.searchParams.set(key, val);
+        });
+
+        const fetcher = window.appPerf && window.appPerf.guardedFetch
+            ? (u) => window.appPerf.guardedFetch('emails-more', u, {
+                headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                abortPrevious: true,
+            })
+            : (u) => fetch(u, { headers: { 'X-Requested-With': 'XMLHttpRequest' } });
+
+        const res = await fetcher(url.toString());
+        const data = await res.json();
+        if (!res.ok || data.status !== 'ok') {
+            throw new Error(data.message || 'Failed to load emails.');
+        }
+
+        const fragment = document.createDocumentFragment();
+        let added = 0;
+        (data.emails || []).forEach(item => {
+            const key = String(item.id);
+            if (!loadedIds.has(key)) {
+                loadedIds.add(key);
+                fragment.appendChild(buildEmailCard(item));
+                added += 1;
+            }
+        });
+        if (added > 0 && listContainer) {
+            listContainer.appendChild(fragment);
+        }
+
+        nextPage = data.has_next ? data.next_page : null;
+        if (loadedCountEl) loadedCountEl.textContent = loadedIds.size;
+        if (totalCountEl && typeof data.total === 'number') {
+            totalCountEl.textContent = data.total;
+        }
+        return added;
+    }
+
+    if (listContainer) {
+        listContainer.addEventListener('submit', async function (event) {
+            const form = event.target.closest('form.js-toggle-form');
+            if (!form) return;
+            event.preventDefault();
+            const btn = form.querySelector('button[type="submit"]');
+            if (btn) btn.disabled = true;
+            try {
+                const res = await fetch(form.action, {
+                    method: 'POST',
+                    headers: { 'X-Requested-With': 'XMLHttpRequest' },
+                });
+                const data = await res.json();
+                if (!res.ok || data.status !== 'ok') return;
+                const card = form.closest('[data-email-id]');
+                if (!card) return;
+                const kind = form.dataset.toggleKind;
+                if (kind === 'read') {
+                    const isRead = Boolean(data.is_read);
+                    const badge = card.querySelector('.js-read-badge');
+                    if (badge) {
+                        badge.textContent = isRead ? 'Read' : 'Unread';
+                        badge.className = isRead
+                            ? 'badge bg-body-secondary text-secondary rounded-pill js-read-badge'
+                            : 'badge bg-primary-subtle text-primary rounded-pill js-read-badge';
+                    }
+                    const link = card.querySelector('a.hover-primary');
+                    if (link) {
+                        link.classList.toggle('fw-bold', !isRead);
+                        link.classList.toggle('fw-semibold', isRead);
+                    }
+                    if (btn) {
+                        btn.title = isRead ? 'Mark as Unread' : 'Mark as Read';
+                        const icon = btn.querySelector('i');
+                        if (icon) {
+                            icon.className = isRead ? 'bi bi-envelope-open' : 'bi bi-envelope-fill text-primary';
+                        }
+                    }
+                } else if (kind === 'important') {
+                    const isImp = Boolean(data.is_important);
+                    const impBadge = card.querySelector('.js-imp-badge');
+                    if (impBadge) impBadge.classList.toggle('d-none', !isImp);
+                    if (btn) {
+                        btn.className = 'btn btn-sm js-imp-btn ' + (isImp ? 'btn-warning text-dark' : 'btn-outline-warning text-body');
+                        btn.title = isImp ? 'Remove Important' : 'Mark as Important';
+                        const icon = btn.querySelector('i');
+                        if (icon) {
+                            icon.className = 'bi ' + (isImp ? 'bi-star-fill' : 'bi-star');
+                        }
+                    }
+                }
+            } catch (_err) {
+                form.submit();
+            } finally {
+                if (btn) btn.disabled = false;
+            }
+        });
+    }
+
+    if (typeof window.initInfiniteScroll === 'function') {
+        window.initInfiniteScroll({
+            sentinel,
+            spinner: spinnerEl,
+            loadMoreBtn,
+            errorEl,
+            retryBtn,
+            endIndicator,
+            hasMore: () => Boolean(nextPage),
+            fetchNext: fetchNextEmailsPage,
+        });
+    }
+});
+</script>
 
 {% else %}
 <div class="card p-5 text-center">
@@ -166,5 +620,23 @@
         <a href="{{ url_for('emails.list_emails') }}" class="btn btn-outline-secondary btn-sm">Clear Filters</a>
     </div>
 </div>
+{% endif %}
+{% if tracked_job and tracked_job.status in ['pending', 'running'] %}
+<script>
+document.addEventListener('DOMContentLoaded', () => {
+    if (window.appPerf) {
+        window.appPerf.initBackgroundJobTracker({
+            jobId: {{ tracked_job.id|tojson }},
+            statusUrl: {{ url_for('jobs.job_status', job_id=tracked_job.id)|tojson }},
+            barEl: document.getElementById('bgImportBar'),
+            badgeEl: document.getElementById('bgImportBadge'),
+            stageEl: document.getElementById('bgImportStage'),
+            countEl: document.getElementById('bgImportCount'),
+            cardEl: document.getElementById('bgImportMonitorCard'),
+            onComplete: () => setTimeout(() => { window.location.href = {{ url_for('emails.list_emails')|tojson }}; }, 900),
+        });
+    }
+});
+</script>
 {% endif %}
 {% endblock %}

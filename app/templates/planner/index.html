@@ -1,60 +1,169 @@
 {% extends "base.html" %}
 
 {% block title %}Smart Study Planner - Student AI{% endblock %}
-{% block header_title %}Smart Academic & Study Schedule Planner{% endblock %}
+{% block header_title %}Smart Academic &amp; Study Schedule Planner{% endblock %}
 
 {% block content %}
-<!-- Overview Banner -->
+<!-- Overview Banner + Daily Target / Regenerate Controls -->
 <div class="card p-4 mb-4">
-    <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3">
+    <div class="d-flex flex-column flex-lg-row justify-content-between align-items-lg-center gap-3">
         <div>
-            <span class="badge bg-primary-subtle text-primary mb-1">AI Productivity Optimization</span>
-            <h5 class="fw-bold mb-1">Optimized Study & Deadline Schedule</h5>
+            <div class="d-flex align-items-center gap-2 mb-1 flex-wrap">
+                <span class="badge bg-primary-subtle text-primary">AI Study Optimizer</span>
+                {% if plan and plan.is_edited %}
+                <span class="badge bg-info-subtle text-info">Customized by You</span>
+                {% endif %}
+            </div>
+            <h5 class="fw-bold mb-1">Daily Study Targets &amp; Exam Schedule</h5>
             <p class="text-secondary small mb-0">{{ plan_summary }}</p>
         </div>
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
             <span class="badge bg-secondary-subtle text-secondary py-2 px-3">
                 <strong>{{ active_count }}</strong> Active Tasks
             </span>
+            <span class="badge bg-success-subtle text-success py-2 px-3">
+                <strong>{{ completed_topics }}/{{ total_topics }}</strong> Topics Done
+            </span>
             {% if urgent_count > 0 %}
             <span class="badge bg-danger py-2 px-3">
-                <strong>{{ urgent_count }}</strong> Urgent Priorities
+                <strong>{{ urgent_count }}</strong> Urgent
             </span>
             {% endif %}
         </div>
     </div>
+
+    <hr class="my-3">
+
+    <!-- Available Hours / Study Target Generator -->
+    <form method="POST" action="{{ url_for('planner.generate_plan') }}" class="row g-2 align-items-end">
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small fw-semibold text-secondary mb-1">Daily Available Hours</label>
+            <input type="number" step="0.5" min="1" max="14" name="daily_available_hours"
+                class="form-control form-control-sm" value="{{ plan.daily_available_hours if plan else 4.0 }}">
+        </div>
+        <div class="col-sm-4 col-md-3">
+            <label class="form-label small fw-semibold text-secondary mb-1">Daily Study Target (hrs)</label>
+            <input type="number" step="0.5" min="0.5" max="16" name="target_hours"
+                class="form-control form-control-sm" value="{{ plan.target_hours if plan else 4.0 }}">
+        </div>
+        <div class="col-sm-4 col-md-6 d-flex gap-2 flex-wrap">
+            <button type="submit" class="btn btn-primary btn-sm">
+                <i class="bi bi-magic me-1"></i>Generate Realistic AI Plan
+            </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" data-bs-toggle="modal" data-bs-target="#addSlotModal">
+                <i class="bi bi-plus-lg me-1"></i>Add Daily Plan Block
+            </button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-toggle="modal" data-bs-target="#addSubjectModal">
+                <i class="bi bi-book me-1"></i>Add Subject
+            </button>
+        </div>
+    </form>
 </div>
 
 <div class="row g-4">
-    <!-- Schedule Timeline Slots -->
-    <div class="col-lg-8">
+    <!-- Left Column: Editable AI Study Schedule + Task Durations -->
+    <div class="col-lg-7">
         <div class="card p-3 mb-4">
-            <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
-                <i class="bi bi-calendar-range text-primary"></i> Recommended Study Time Blocks
-            </h6>
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-calendar-range text-primary"></i> Recommended Daily Study Schedule
+                </h6>
+                <span class="small text-secondary tabular-nums">Remaining planned: <strong>{{ planned_hours_today }} hrs</strong></span>
+            </div>
 
             {% if schedule %}
             <div class="d-flex flex-column gap-3">
                 {% for slot in schedule %}
-                <div class="p-3 border rounded-3 bg-body-tertiary border-start border-4 {% if slot.priority == 'Critical' %}border-danger{% elif slot.priority == 'High' %}border-warning{% else %}border-primary{% endif %}">
+                <div class="p-3 border rounded-3 {% if slot.completed %}opacity-75 bg-success-subtle bg-opacity-10{% else %}bg-body-tertiary{% endif %} border-start border-4 {% if slot.priority == 'Critical' %}border-danger{% elif slot.priority == 'High' %}border-warning{% else %}border-primary{% endif %}">
                     <div class="d-flex justify-content-between align-items-start mb-2 flex-wrap gap-2">
                         <div>
                             <span class="badge bg-body text-secondary border small mb-1">{{ slot.day }}</span>
                             <span class="badge bg-primary-subtle text-primary small mb-1">{{ slot.time_slot }}</span>
-                            <h6 class="fw-bold text-body mb-0">{{ slot.session_name }}: {{ slot.task_title }}</h6>
+                            {% if slot.completed %}
+                            <span class="badge bg-success small mb-1"><i class="bi bi-check-lg"></i> Completed</span>
+                            {% endif %}
+                            <h6 class="fw-bold text-body mb-0 {% if slot.completed %}text-decoration-line-through{% endif %}">
+                                {{ slot.session_name }}: {{ slot.task_title }}
+                            </h6>
                         </div>
-                        <span class="badge badge-priority-{{ slot.priority|lower }}">
-                            {{ slot.priority }} Priority
-                        </span>
+                        <div class="d-flex align-items-center gap-1">
+                            <span class="badge badge-priority-{{ (slot.priority or 'Medium')|lower }}">
+                                {{ slot.priority or 'Medium' }}
+                            </span>
+                            <button type="button" class="btn btn-sm btn-outline-secondary py-0 px-2"
+                                data-bs-toggle="modal" data-bs-target="#editSlotModal-{{ loop.index0 }}" title="Edit Suggestion">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form method="POST" action="{{ url_for('planner.delete_slot', slot_index=loop.index0) }}" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2" title="Remove">
+                                    <i class="bi bi-x-lg"></i>
+                                </button>
+                            </form>
+                        </div>
                     </div>
 
                     <p class="text-secondary small mb-2" style="font-size: 0.8rem;">
-                        <i class="bi bi-lightbulb text-warning me-1"></i> <strong>Recommendation Rationale:</strong> {{ slot.recommendation_reason }}
+                        <i class="bi bi-lightbulb text-warning me-1"></i> {{ slot.recommendation_reason }}
+                        {% if slot.notes %}
+                        <span class="d-block text-primary mt-1"><i class="bi bi-sticky me-1"></i>{{ slot.notes }}</span>
+                        {% endif %}
                     </p>
 
                     <div class="d-flex justify-content-between align-items-center small text-secondary pt-2 border-top">
-                        <span><i class="bi bi-clock-history"></i> Est. Focus Time: <strong>{{ slot.estimated_hours }} hrs</strong></span>
+                        <span><i class="bi bi-clock-history"></i> Planned: <strong>{{ slot.estimated_hours }} hrs</strong></span>
                         <span><i class="bi bi-tag"></i> {{ slot.category }}</span>
+                    </div>
+                </div>
+
+                <!-- Edit AI Suggestion Modal -->
+                <div class="modal fade" id="editSlotModal-{{ loop.index0 }}" tabindex="-1" aria-hidden="true">
+                    <div class="modal-dialog">
+                        <div class="modal-content">
+                            <form method="POST" action="{{ url_for('planner.edit_slot', slot_index=loop.index0) }}">
+                                <div class="modal-header">
+                                    <h6 class="modal-title fw-bold">Edit Study Schedule Suggestion</h6>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                                </div>
+                                <div class="modal-body">
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">Study Topic / Task Title</label>
+                                        <input type="text" name="task_title" class="form-control form-control-sm" value="{{ slot.task_title }}" required>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-6">
+                                            <label class="form-label small fw-semibold text-secondary">Day</label>
+                                            <input type="text" name="day" class="form-control form-control-sm" value="{{ slot.day }}">
+                                        </div>
+                                        <div class="col-6">
+                                            <label class="form-label small fw-semibold text-secondary">Time Slot</label>
+                                            <input type="text" name="time_slot" class="form-control form-control-sm" value="{{ slot.time_slot }}">
+                                        </div>
+                                    </div>
+                                    <div class="row g-2 mb-3">
+                                        <div class="col-8">
+                                            <label class="form-label small fw-semibold text-secondary">Session Label</label>
+                                            <input type="text" name="session_name" class="form-control form-control-sm" value="{{ slot.session_name }}">
+                                        </div>
+                                        <div class="col-4">
+                                            <label class="form-label small fw-semibold text-secondary">Hours</label>
+                                            <input type="number" step="0.5" min="0.5" name="estimated_hours" class="form-control form-control-sm" value="{{ slot.estimated_hours }}">
+                                        </div>
+                                    </div>
+                                    <div class="mb-3">
+                                        <label class="form-label small fw-semibold text-secondary">Personal Study Notes</label>
+                                        <textarea name="notes" class="form-control form-control-sm" rows="2">{{ slot.notes or '' }}</textarea>
+                                    </div>
+                                    <div class="form-check">
+                                        <input class="form-check-input" type="checkbox" name="completed" id="slotDone{{ loop.index0 }}" {% if slot.completed %}checked{% endif %}>
+                                        <label class="form-check-label small" for="slotDone{{ loop.index0 }}">Mark session as completed</label>
+                                    </div>
+                                </div>
+                                <div class="modal-footer">
+                                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                                    <button type="submit" class="btn btn-sm btn-primary">Save Suggestion</button>
+                                </div>
+                            </form>
+                        </div>
                     </div>
                 </div>
                 {% endfor %}
@@ -62,21 +171,147 @@
             {% else %}
             <div class="text-center py-5">
                 <i class="bi bi-cup-hot text-secondary display-5 mb-2 d-block"></i>
-                <h6 class="fw-semibold">All Tasks Completed!</h6>
-                <p class="text-secondary small mb-0">No active tasks are pending in your queue. Upload new emails or create manual tasks to generate your next study plan.</p>
+                <h6 class="fw-semibold">No Active Study Blocks</h6>
+                <p class="text-secondary small mb-0">Add subjects and topics on the right, or add a custom study block above, then click <strong>Generate Realistic AI Plan</strong>.</p>
             </div>
             {% endif %}
         </div>
+
+        <!-- Upcoming Examinations & Assignment Deadlines -->
+        <div class="row g-3">
+            <div class="col-md-6">
+                <div class="card p-3 h-100">
+                    <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-journal-check text-danger"></i> Upcoming Examinations
+                    </h6>
+                    {% if upcoming_exams %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for ex in upcoming_exams %}
+                        <div class="p-2 border rounded-2 bg-body-tertiary">
+                            <div class="fw-semibold small text-body">{{ ex.title }}</div>
+                            <small class="text-danger d-block"><i class="bi bi-calendar-event me-1"></i>{{ ex.date_str }}</small>
+                            {% if ex.email_id %}
+                            <a href="{{ url_for('emails.detail', email_id=ex.email_id) }}" class="small text-primary text-decoration-none" style="font-size: 0.72rem;">Source Email</a>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-secondary small mb-0">No upcoming examinations scheduled.</p>
+                    {% endif %}
+                </div>
+            </div>
+            <div class="col-md-6">
+                <div class="card p-3 h-100">
+                    <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+                        <i class="bi bi-file-earmark-text text-warning"></i> Assignment Deadlines
+                    </h6>
+                    {% if assignment_deadlines %}
+                    <div class="d-flex flex-column gap-2">
+                        {% for asg in assignment_deadlines %}
+                        <div class="p-2 border rounded-2 bg-body-tertiary">
+                            <div class="d-flex justify-content-between align-items-start gap-1">
+                                <span class="fw-semibold small text-body">{{ asg.title }}</span>
+                                <span class="badge badge-priority-{{ asg.priority|lower }}" style="font-size: 0.65rem;">{{ asg.priority }}</span>
+                            </div>
+                            <small class="text-secondary d-block"><i class="bi bi-clock me-1"></i>{{ asg.due_str }}</small>
+                            {% if asg.email_id %}
+                            <a href="{{ url_for('emails.detail', email_id=asg.email_id) }}" class="small text-primary text-decoration-none" style="font-size: 0.72rem;">Source Email</a>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% else %}
+                    <p class="text-secondary small mb-0">No pending assignment deadlines.</p>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
     </div>
 
-    <!-- Active Tasks Estimated Duration Manager -->
-    <div class="col-lg-4">
+    <!-- Right Column: Subjects, Topics Tracker & Task Durations -->
+    <div class="col-lg-5">
+        <div class="card p-3 mb-4">
+            <div class="d-flex justify-content-between align-items-center mb-3">
+                <h6 class="fw-bold mb-0 d-flex align-items-center gap-2">
+                    <i class="bi bi-bookshelf text-primary"></i> Subjects &amp; Topic Checklist
+                </h6>
+                <button class="btn btn-sm btn-primary py-0 px-2" data-bs-toggle="modal" data-bs-target="#addSubjectModal">
+                    <i class="bi bi-plus-lg"></i> Subject
+                </button>
+            </div>
+
+            {% if subjects %}
+            <div class="d-flex flex-column gap-3">
+                {% for subj in subjects %}
+                {% set s_total = subj.topics|length %}
+                {% set s_done = subj.topics|selectattr('is_completed')|list|length %}
+                {% set s_pct = ((s_done / s_total * 100)|round|int) if s_total > 0 else 0 %}
+                <div class="p-3 border rounded-3 bg-body-tertiary">
+                    <div class="d-flex justify-content-between align-items-start mb-1">
+                        <div>
+                            <h6 class="fw-bold small text-body mb-0">
+                                {{ subj.name }}{% if subj.code %} <span class="text-secondary">({{ subj.code }})</span>{% endif %}
+                            </h6>
+                            <small class="text-secondary" style="font-size: 0.72rem;">
+                                Target: {{ subj.target_hours }}h ({{ subj.daily_target_hours }}h/day)
+                                {% if subj.exam_date %} &bull; Exam: <strong>{{ subj.exam_date.strftime('%b %d') }}</strong>{% endif %}
+                            </small>
+                        </div>
+                        <form method="POST" action="{{ url_for('planner.delete_subject', subject_id=subj.id) }}" onsubmit="return confirm('Remove this subject?');">
+                            <button type="submit" class="btn btn-sm btn-link text-danger p-0"><i class="bi bi-trash"></i></button>
+                        </form>
+                    </div>
+
+                    <div class="progress mb-2" style="height: 6px;">
+                        <div class="progress-bar bg-success" style="width: {{ s_pct }}%"></div>
+                    </div>
+                    <div class="d-flex justify-content-between small text-secondary mb-2" style="font-size: 0.72rem;">
+                        <span>{{ s_done }} / {{ s_total }} topics completed</span>
+                        <span>{{ s_pct }}%</span>
+                    </div>
+
+                    <!-- Topics list -->
+                    {% if subj.topics %}
+                    <ul class="list-group list-group-flush mb-2">
+                        {% for tp in subj.topics %}
+                        <li class="list-group-item px-0 py-1 bg-transparent d-flex justify-content-between align-items-center gap-2 small">
+                            <form method="POST" action="{{ url_for('planner.toggle_topic', topic_id=tp.id) }}" class="d-flex align-items-center gap-2 mb-0 flex-grow-1">
+                                <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none">
+                                    <i class="bi {% if tp.is_completed %}bi-check-square-fill text-success{% else %}bi-square text-secondary{% endif %}"></i>
+                                </button>
+                                <span class="{% if tp.is_completed %}text-decoration-line-through text-secondary{% endif %}">{{ tp.title }}</span>
+                                <span class="badge bg-secondary-subtle text-secondary ms-auto" style="font-size: 0.65rem;">{{ tp.estimated_hours }}h</span>
+                            </form>
+                            <form method="POST" action="{{ url_for('planner.delete_topic', topic_id=tp.id) }}" class="d-inline">
+                                <button type="submit" class="btn btn-sm btn-link text-secondary p-0"><i class="bi bi-x"></i></button>
+                            </form>
+                        </li>
+                        {% endfor %}
+                    </ul>
+                    {% endif %}
+
+                    <!-- Inline Add Topic Form -->
+                    <form method="POST" action="{{ url_for('planner.add_topic') }}" class="d-flex gap-1 mt-2">
+                        <input type="hidden" name="subject_id" value="{{ subj.id }}">
+                        <input type="text" name="title" class="form-control form-control-sm" placeholder="Add topic..." required>
+                        <input type="number" step="0.5" min="0.5" name="estimated_hours" class="form-control form-control-sm" style="max-width: 68px;" value="1.5" title="Hours">
+                        <button type="submit" class="btn btn-sm btn-outline-primary"><i class="bi bi-plus-lg"></i></button>
+                    </form>
+                </div>
+                {% endfor %}
+            </div>
+            {% else %}
+            <p class="text-secondary small mb-0">No subjects added yet. Click <strong>+ Subject</strong> to add courses and track syllabus topics.</p>
+            {% endif %}
+        </div>
+
+        <!-- Task Durations -->
         <div class="card p-3">
-            <h6 class="fw-bold mb-3 d-flex align-items-center gap-2">
+            <h6 class="fw-bold mb-2 d-flex align-items-center gap-2">
                 <i class="bi bi-hourglass-split text-primary"></i> Task Durations
             </h6>
-            <p class="text-secondary small mb-3">Adjust estimated hours for your tasks. The planner will balance session allocations accordingly.</p>
-
+            <p class="text-secondary small mb-3">Adjust estimated hours for tasks from emails; regenerate your plan to rebalance slots.</p>
             <div class="d-flex flex-column gap-2">
                 {% for t in tasks %}
                 {% if t.status != 'Completed' %}
@@ -95,6 +330,88 @@
                 {% endif %}
                 {% endfor %}
             </div>
+        </div>
+    </div>
+</div>
+
+<!-- Add Subject Modal -->
+<div class="modal fade" id="addSubjectModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('planner.add_subject') }}">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Add Study Subject</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Subject Name <span class="text-danger">*</span></label>
+                        <input type="text" name="name" class="form-control" placeholder="e.g. Operating Systems" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Course Code</label>
+                            <input type="text" name="code" class="form-control" placeholder="e.g. CS301">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Exam Date</label>
+                            <input type="date" name="exam_date" class="form-control">
+                        </div>
+                    </div>
+                    <div class="row g-2">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Total Target Hours</label>
+                            <input type="number" step="0.5" min="1" name="target_hours" class="form-control" value="12.0">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Daily Target Hours</label>
+                            <input type="number" step="0.5" min="0.5" name="daily_target_hours" class="form-control" value="2.0">
+                        </div>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Add Subject</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<!-- Add Custom Daily Plan Block Modal -->
+<div class="modal fade" id="addSlotModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <form method="POST" action="{{ url_for('planner.add_slot') }}">
+                <div class="modal-header">
+                    <h6 class="modal-title fw-bold">Create Daily Study Plan Block</h6>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Topic / Goal <span class="text-danger">*</span></label>
+                        <input type="text" name="task_title" class="form-control" placeholder="e.g. Revise Graph Algorithms" required>
+                    </div>
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Time Slot</label>
+                            <input type="text" name="time_slot" class="form-control" value="07:00 PM - 08:30 PM">
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label small fw-semibold text-secondary">Duration (Hours)</label>
+                            <input type="number" step="0.5" min="0.5" name="estimated_hours" class="form-control" value="1.5">
+                        </div>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label small fw-semibold text-secondary">Notes</label>
+                        <textarea name="notes" class="form-control" rows="2" placeholder="Chapters or practice problems..."></textarea>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-sm btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                    <button type="submit" class="btn btn-sm btn-primary">Add to Plan</button>
+                </div>
+            </form>
         </div>
     </div>
 </div>

@@ -12,11 +12,26 @@ import jwt
 from dotenv import dotenv_values
 from flask import current_app, has_request_context, session
 from sqlalchemy import func
-from supabase import ClientOptions, create_client
-from supabase_auth import SyncSupportedStorage
 
 from app.config import ENV_FILE
 from app.models import User, UserProfile, UserSettings, db
+
+# Lazy-loaded Supabase SDK symbols (kept as module attributes for unit test patching)
+create_client = None
+ClientOptions = None
+
+
+def _ensure_supabase_sdk():
+    global create_client, ClientOptions
+    if create_client is None or ClientOptions is None:
+        from supabase import ClientOptions as _ClientOptions
+        from supabase import create_client as _create_client
+
+        if create_client is None:
+            create_client = _create_client
+        if ClientOptions is None:
+            ClientOptions = _ClientOptions
+
 
 logger = logging.getLogger(__name__)
 
@@ -31,7 +46,7 @@ _PLACEHOLDER_MARKERS = (
 )
 
 
-class FlaskSessionStorage(SyncSupportedStorage):
+class FlaskSessionStorage:
     """Per-request storage adapter persisting Supabase PKCE code verifiers in Flask session."""
 
     _PREFIX = "_sb_auth:"
@@ -65,25 +80,38 @@ class FlaskSessionStorage(SyncSupportedStorage):
 class SupabaseAuthService:
     """Service layer managing Supabase Auth Sign-In with Google and local user mapping."""
 
-    @staticmethod
-    def _refresh_runtime_env():
-        """Synchronizes latest .env Supabase settings into active config outside testing."""
+    _env_mtime_ns: int | None = None
+    _env_cache: dict[str, str] = {}
+
+    @classmethod
+    def _refresh_runtime_env(cls):
+        """Synchronizes latest .env Supabase settings only when .env mtime changes."""
         if current_app.config.get("TESTING"):
             return
         if not os.path.exists(ENV_FILE):
             return
-        env_vals = dotenv_values(ENV_FILE)
-        for key in (
-            "SUPABASE_URL",
-            "SUPABASE_ANON_KEY",
-            "SUPABASE_JWT_SECRET",
-            "SUPABASE_REDIRECT_URI",
-        ):
-            if key in env_vals:
-                val = (env_vals.get(key) or "").strip()
-                if key == "SUPABASE_URL":
-                    val = val.rstrip("/")
-                current_app.config[key] = val
+        try:
+            mtime_ns = os.stat(ENV_FILE).st_mtime_ns
+        except OSError:
+            return
+        if cls._env_mtime_ns != mtime_ns:
+            env_vals = dotenv_values(ENV_FILE)
+            parsed = {}
+            for key in (
+                "SUPABASE_URL",
+                "SUPABASE_ANON_KEY",
+                "SUPABASE_JWT_SECRET",
+                "SUPABASE_REDIRECT_URI",
+            ):
+                if key in env_vals:
+                    val = (env_vals.get(key) or "").strip()
+                    if key == "SUPABASE_URL":
+                        val = val.rstrip("/")
+                    parsed[key] = val
+            cls._env_cache = parsed
+            cls._env_mtime_ns = mtime_ns
+        for key, val in cls._env_cache.items():
+            current_app.config[key] = val
 
     @classmethod
     def get_configuration_status(cls) -> tuple[bool, str]:
@@ -133,6 +161,7 @@ class SupabaseAuthService:
         key = (current_app.config.get("SUPABASE_ANON_KEY") or "").strip()
 
         storage_adapter = storage or FlaskSessionStorage()
+        _ensure_supabase_sdk()
         options = ClientOptions(
             storage=storage_adapter,
             flow_type="pkce",

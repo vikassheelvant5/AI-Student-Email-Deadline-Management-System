@@ -8,15 +8,80 @@ from apscheduler.schedulers.background import BackgroundScheduler
 logger = logging.getLogger(__name__)
 
 
+def _classify_deadline_window(
+    title_label: str,
+    due_dt: datetime,
+    now: datetime,
+    active_days: set[int],
+    same_day_hrs: float,
+    allow_overdue: bool,
+    is_overdue_status: bool = False,
+    noun: str = "Task",
+) -> tuple[str, str, str] | None:
+    """
+    Computes (notif_type, title, message) if due_dt falls into an active
+    notification window or overdue state; otherwise returns None.
+    """
+    if due_dt < now or is_overdue_status:
+        if not allow_overdue:
+            return None
+        return (
+            "overdue",
+            f"⚠️ Overdue {noun}: {title_label}",
+            (
+                f"The deadline for '{title_label}' was "
+                f"{due_dt.strftime('%b %d, %I:%M %p')}. Please complete it as soon as possible."
+            ),
+        )
+
+    diff_seconds = (due_dt - now).total_seconds()
+    diff_hours = diff_seconds / 3600.0
+    diff_days = diff_seconds / 86400.0
+
+    # Check standard & custom day buckets (highest day window first, down to same-day)
+    if 7 in active_days and 6.0 <= diff_days <= 7.0:
+        return (
+            "7-day",
+            f"🗓️ 7 Days Left: {title_label}",
+            f"You have 7 days remaining for '{title_label}' (Due: {due_dt.strftime('%b %d')}). Plan your schedule.",
+        )
+    if 3 in active_days and 2.0 <= diff_days <= 3.0:
+        return (
+            "3-day",
+            f"⏳ 3 Days Remaining: {title_label}",
+            f"Reminder: '{title_label}' is due in 3 days on {due_dt.strftime('%A, %b %d')}.",
+        )
+    if 1 in active_days and 18.0 <= diff_hours <= 26.0:
+        return (
+            "1-day",
+            f"🚨 Due Tomorrow: {title_label}",
+            f"Urgent: '{title_label}' is due tomorrow at {due_dt.strftime('%I:%M %p')}.",
+        )
+    if 0 in active_days and 0 < diff_hours <= same_day_hrs:
+        return (
+            "same-day",
+            f"🔥 Due Today ({int(diff_hours)}h left): {title_label}",
+            f"Final reminder: '{title_label}' is due today at {due_dt.strftime('%I:%M %p')}!",
+        )
+
+    # Support any additional configured reminder days (e.g. 14, 5, 2)
+    for d in sorted(active_days, reverse=True):
+        if d in (0, 1, 3, 7) or d < 1:
+            continue
+        if (d - 1.0) <= diff_days <= float(d):
+            return (
+                f"{d}-day",
+                f"🗓️ {d} Days Left: {title_label}",
+                f"Reminder: '{title_label}' is due in {d} days ({due_dt.strftime('%b %d, %I:%M %p')}).",
+            )
+    return None
+
+
 class ReminderScheduler:
     """
     Manages automated background checking of upcoming deadlines.
-    Creates structured notifications for:
-    - 7-day reminder
-    - 3-day reminder
-    - 1-day reminder
-    - Same-day reminder (due within 12 hours)
-    - Overdue alerts
+    Creates structured notifications for configured day windows (e.g., 7/3/1/same-day)
+    and overdue tasks, across both Tasks and CalendarEvent deadlines.
     """
 
     def __init__(self, app=None):
@@ -25,7 +90,6 @@ class ReminderScheduler:
 
     def init_app(self, app):
         self.app = app
-        # Run check every 30 minutes in background, or on trigger
         self.scheduler.add_job(
             func=self.check_deadlines,
             trigger="interval",
@@ -74,123 +138,200 @@ class ReminderScheduler:
                     )
 
     def check_deadlines(self):
-        """Scans pending tasks and generates notifications."""
+        """Scans pending tasks and standalone calendar deadlines without N+1 queries or duplicates."""
         if not self.app:
             return
 
         with self.app.app_context():
-            from app.models import Task, db
+            from app.models import CalendarEvent, Notification, Task, User, UserSettings, db
 
             now = datetime.utcnow()
-            pending_tasks = Task.query.filter(
-                Task.status.in_(["Pending", "In Progress", "Overdue"])
+
+            # 1. Batch mark overdue tasks cleanly via indexed UPDATE
+            Task.query.filter(
+                Task.status.in_(["Pending", "In Progress"]),
+                Task.due_date.isnot(None),
+                Task.due_date < now,
+            ).update({"status": "Overdue"}, synchronize_session=False)
+            db.session.commit()
+
+            active_tasks = Task.query.filter(
+                Task.status.in_(["Pending", "In Progress", "Overdue"]),
+                Task.due_date.isnot(None),
             ).all()
 
-            for task in pending_tasks:
-                if not task.due_date:
+            # Standalone upcoming calendar events not linked to a task
+            standalone_events = CalendarEvent.query.filter(
+                CalendarEvent.task_id.is_(None),
+                CalendarEvent.start_time >= now,
+            ).all()
+
+            if not active_tasks and not standalone_events:
+                return
+
+            uids = list(
+                {t.user_id for t in active_tasks} | {ev.user_id for ev in standalone_events}
+            )
+            settings_map = {
+                s.user_id: s
+                for s in UserSettings.query.filter(UserSettings.user_id.in_(uids)).all()
+            }
+            user_email_map = dict(
+                db.session.query(User.id, User.email).filter(User.id.in_(uids)).all()
+            )
+
+            # Include ALL existing notifications (including dismissed ones!) so
+            # dismissed reminders are never recreated.
+            existing_rows = (
+                db.session.query(
+                    Notification.user_id,
+                    Notification.task_id,
+                    Notification.email_id,
+                    Notification.notif_type,
+                    Notification.title,
+                )
+                .filter(Notification.user_id.in_(uids))
+                .all()
+            )
+            existing_task_notifs = {
+                (u, tid, ntype) for u, tid, _eid, ntype, _t in existing_rows if tid is not None
+            }
+            existing_event_notifs = {
+                (u, eid, ntype, title)
+                for u, tid, eid, ntype, title in existing_rows
+                if tid is None
+            }
+
+            pending_email_sends = []
+            created_any = False
+
+            def _user_prefs(uid: int):
+                settings = settings_map.get(uid)
+                active_days = (
+                    set(settings.get_reminder_days_list()) if settings else {7, 3, 1, 0}
+                )
+                allow_inapp = True if settings is None else bool(settings.browser_notifications)
+                allow_email = bool(settings and settings.email_notifications)
+                allow_overdue = (
+                    True
+                    if settings is None
+                    else bool(getattr(settings, "overdue_alerts", True))
+                )
+                same_day_hrs = (
+                    float(getattr(settings, "same_day_hours", 12) or 12)
+                    if settings
+                    else 12.0
+                )
+                return active_days, allow_inapp, allow_email, allow_overdue, same_day_hrs
+
+            for task in active_tasks:
+                active_days, allow_inapp, allow_email, allow_overdue, same_day_hrs = (
+                    _user_prefs(task.user_id)
+                )
+                alert = _classify_deadline_window(
+                    title_label=task.title,
+                    due_dt=task.due_date,
+                    now=now,
+                    active_days=active_days,
+                    same_day_hrs=same_day_hrs,
+                    allow_overdue=allow_overdue,
+                    is_overdue_status=(task.status == "Overdue"),
+                    noun="Task",
+                )
+                if not alert:
                     continue
-
-                # Auto-mark overdue
-                if task.due_date < now and task.status != "Overdue":
-                    task.status = "Overdue"
-                    db.session.commit()
-                    self._create_notification_if_not_exists(
-                        user_id=task.user_id,
-                        task_id=task.id,
-                        notif_type="overdue",
-                        title=f"⚠️ Overdue Task: {task.title}",
-                        message=f"The deadline for '{task.title}' was {task.due_date.strftime('%b %d, %I:%M %p')}. Please complete it as soon as possible.",
-                    )
+                notif_type, title, message = alert
+                key = (task.user_id, task.id, notif_type)
+                if key in existing_task_notifs:
                     continue
+                existing_task_notifs.add(key)
 
-                diff_seconds = (task.due_date - now).total_seconds()
-                diff_hours = diff_seconds / 3600.0
-                diff_days = diff_seconds / 86400.0
+                if allow_inapp:
+                    db.session.add(
+                        Notification(
+                            user_id=task.user_id,
+                            task_id=task.id,
+                            email_id=task.email_id,
+                            title=title,
+                            message=message,
+                            notif_type=notif_type,
+                            is_read=False,
+                            is_dismissed=False,
+                            sent_at=now,
+                        )
+                    )
+                    created_any = True
 
-                # 7-day reminder (between 6.8 and 7.2 days)
-                if 6.0 <= diff_days <= 7.0:
-                    self._create_notification_if_not_exists(
-                        user_id=task.user_id,
-                        task_id=task.id,
-                        notif_type="7-day",
-                        title=f"🗓️ 7 Days Left: {task.title}",
-                        message=f"You have 7 days remaining for '{task.title}' (Due: {task.due_date.strftime('%b %d')}). Plan your schedule.",
+                if allow_email and user_email_map.get(task.user_id):
+                    pending_email_sends.append(
+                        (user_email_map[task.user_id], title, message)
                     )
 
-                # 3-day reminder
-                elif 2.0 <= diff_days <= 3.0:
-                    self._create_notification_if_not_exists(
-                        user_id=task.user_id,
-                        task_id=task.id,
-                        notif_type="3-day",
-                        title=f"⏳ 3 Days Remaining: {task.title}",
-                        message=f"Reminder: '{task.title}' is due in 3 days on {task.due_date.strftime('%A, %b %d')}.",
+            for ev in standalone_events:
+                active_days, allow_inapp, allow_email, _allow_overdue, same_day_hrs = (
+                    _user_prefs(ev.user_id)
+                )
+                alert = _classify_deadline_window(
+                    title_label=ev.title,
+                    due_dt=ev.start_time,
+                    now=now,
+                    active_days=active_days,
+                    same_day_hrs=same_day_hrs,
+                    allow_overdue=False,
+                    noun="Deadline",
+                )
+                if not alert:
+                    continue
+                notif_type, title, message = alert
+                ev_key = (ev.user_id, ev.email_id, notif_type, title)
+                if ev_key in existing_event_notifs:
+                    continue
+                existing_event_notifs.add(ev_key)
+
+                if allow_inapp:
+                    db.session.add(
+                        Notification(
+                            user_id=ev.user_id,
+                            task_id=None,
+                            email_id=ev.email_id,
+                            title=title,
+                            message=message,
+                            notif_type=notif_type,
+                            is_read=False,
+                            is_dismissed=False,
+                            sent_at=now,
+                        )
+                    )
+                    created_any = True
+
+                if allow_email and user_email_map.get(ev.user_id):
+                    pending_email_sends.append(
+                        (user_email_map[ev.user_id], title, message)
                     )
 
-                # 1-day reminder
-                elif 18.0 <= diff_hours <= 26.0:
-                    self._create_notification_if_not_exists(
-                        user_id=task.user_id,
-                        task_id=task.id,
-                        notif_type="1-day",
-                        title=f"🚨 Due Tomorrow: {task.title}",
-                        message=f"Urgent: '{task.title}' is due tomorrow at {task.due_date.strftime('%I:%M %p')}.",
-                    )
+            if created_any:
+                db.session.commit()
 
-                # Same-day reminder (due within 12 hours)
-                elif 0 < diff_hours <= 12.0:
-                    self._create_notification_if_not_exists(
-                        user_id=task.user_id,
-                        task_id=task.id,
-                        notif_type="same-day",
-                        title=f"🔥 Due Today ({int(diff_hours)}h left): {task.title}",
-                        message=f"Final reminder: '{task.title}' is due today at {task.due_date.strftime('%I:%M %p')}!",
-                    )
-
-    def _create_notification_if_not_exists(
-        self, user_id, task_id, notif_type, title, message
-    ):
-        from app.models import Notification, User, UserSettings, db
-
-        # Prevent duplicate reminders of same type for same task
-        existing = Notification.query.filter_by(
-            user_id=user_id, task_id=task_id, notif_type=notif_type
-        ).first()
-
-        if existing:
-            return
-
-        notif = Notification(
-            user_id=user_id,
-            task_id=task_id,
-            title=title,
-            message=message,
-            notif_type=notif_type,
-            is_read=False,
-            sent_at=datetime.utcnow(),
-        )
-        db.session.add(notif)
-        db.session.commit()
-
-        # Send optional SMTP email if configured
-        try:
-            settings = UserSettings.query.filter_by(user_id=user_id).first()
-            if settings and settings.email_notifications:
-                user = User.query.get(user_id)
-                if user and user.email:
-                    self._send_smtp_email(user.email, title, message)
-        except Exception as e:
-            logger.debug(f"Email delivery skipped or not configured: {e}")
+            for recip, subj, msg_body in pending_email_sends:
+                try:
+                    self._send_smtp_email(recip, subj, msg_body)
+                except Exception as e:
+                    logger.debug(f"Email delivery skipped or not configured: {e}")
 
     def _send_smtp_email(self, recipient_email, subject, body_text):
         mail_server = self.app.config.get("MAIL_SERVER")
         mail_port = self.app.config.get("MAIL_PORT")
-        mail_user = self.app.config.get("MAIL_USERNAME")
-        mail_pass = self.app.config.get("MAIL_PASSWORD")
+        mail_user = (self.app.config.get("MAIL_USERNAME") or "").strip()
+        mail_pass = (self.app.config.get("MAIL_PASSWORD") or "").strip()
         sender = self.app.config.get("MAIL_DEFAULT_SENDER")
 
-        if not mail_user or not mail_pass:
-            return  # SMTP credentials not configured, skip gracefully
+        if (
+            not mail_user
+            or not mail_pass
+            or "your_" in mail_user.lower()
+            or "your_" in mail_pass.lower()
+        ):
+            return
 
         msg = MIMEText(body_text)
         msg["Subject"] = f"[Student AI Alert] {subject}"

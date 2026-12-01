@@ -358,6 +358,196 @@ class GmailIntegrationTestCase(unittest.TestCase):
         self.assertEqual(res.status_code, 200)
         self.assertIsNone(GmailConnection.query.filter_by(user_id=self.user.id).first())
 
+    @patch("app.services.gmail_service.build")
+    @patch("requests.Session.request")
+    def test_pkce_code_verifier_persists_across_connect_and_callback(
+        self, mock_session_request, mock_build
+    ):
+        """
+        End-to-end test with real google_auth_oauthlib Flow and OAuth2Session:
+        Verifies /gmail/connect generates and saves PKCE code_verifier in Flask session,
+        and /gmail/callback restores the EXACT same verifier in the HTTP token exchange body.
+        """
+        from urllib.parse import parse_qs, urlparse
+
+        self.app.config["GOOGLE_CLIENT_ID"] = "real-format-id.apps.googleusercontent.com"
+        self.app.config["GOOGLE_CLIENT_SECRET"] = "GOCSPX-secret-value"
+        self.app.config["GOOGLE_CLIENT_SECRETS_FILE"] = "non_existent.json"
+        self.app.config["GOOGLE_REDIRECT_URI"] = "http://localhost.localdomain/gmail/callback"
+
+        # 1. Initiate OAuth via /gmail/connect
+        connect_res = self.client.get("/gmail/connect", follow_redirects=False)
+        self.assertEqual(connect_res.status_code, 302)
+
+        parsed_auth = urlparse(connect_res.location)
+        qs = parse_qs(parsed_auth.query)
+        self.assertIn("code_challenge", qs)
+        self.assertEqual(qs.get("code_challenge_method"), ["S256"])
+        state = qs["state"][0]
+
+        # Confirm code_verifier is safely stored in session
+        with self.client.session_transaction() as sess:
+            saved_verifier = sess.get("gmail_code_verifier")
+            self.assertIsNotNone(saved_verifier)
+            self.assertEqual(len(saved_verifier), 128)
+            self.assertEqual(sess.get("oauth_state"), state)
+
+        # Mock HTTP POST via Session.request to https://oauth2.googleapis.com/token
+        captured_post_data = {}
+
+        def fake_request(method, url, data=None, **kwargs):
+            if isinstance(data, dict):
+                captured_post_data.update(data)
+            elif isinstance(data, str):
+                captured_post_data.update(
+                    {k: v[0] for k, v in parse_qs(data).items()}
+                )
+            resp = MagicMock()
+            resp.status_code = 200
+            resp.text = json.dumps(
+                {
+                    "access_token": "ya29.new_access",
+                    "refresh_token": "1//new_refresh",
+                    "token_type": "Bearer",
+                    "expires_in": 3600,
+                    "scope": "https://www.googleapis.com/auth/gmail.readonly openid https://www.googleapis.com/auth/userinfo.email",
+                }
+            )
+            resp.headers = {"content-type": "application/json"}
+            resp.json.return_value = json.loads(resp.text)
+            return resp
+
+        mock_session_request.side_effect = fake_request
+        mock_gmail_service = MagicMock()
+        mock_gmail_service.users.return_value.getProfile.return_value.execute.return_value = {
+            "emailAddress": "vikasnhce@gmail.com",
+            "historyId": "77777",
+        }
+        mock_build.return_value = mock_gmail_service
+
+        # 2. Complete OAuth callback across a fresh request
+        cb_res = self.client.get(
+            f"/gmail/callback?state={state}&code=4/0A_secret_auth_code_xyz",
+            follow_redirects=False,
+        )
+        self.assertEqual(cb_res.status_code, 302)
+        self.assertIn("/gmail/inbox", cb_res.location)
+
+        # Assert exact same 128-char code_verifier was actually sent in Google token POST!
+        self.assertEqual(captured_post_data.get("code_verifier"), saved_verifier)
+        self.assertEqual(captured_post_data.get("code"), "4/0A_secret_auth_code_xyz")
+
+        # Assert connection saved with encrypted refresh token
+        conn = GmailConnection.query.filter_by(user_id=self.user.id).first()
+        self.assertIsNotNone(conn)
+        self.assertEqual(conn.email_address, "vikasnhce@gmail.com")
+        self.assertEqual(conn.to_credentials().refresh_token, "1//new_refresh")
+
+        # Assert temporary OAuth state/verifier cleaned from session
+        with self.client.session_transaction() as sess:
+            self.assertIsNone(sess.get("gmail_code_verifier"))
+            self.assertIsNone(sess.get("oauth_state"))
+
+    def test_callback_missing_code_verifier_handled_cleanly_and_redacts_secrets(self):
+        """Missing code_verifier warns cleanly without calling Google or leaking secrets."""
+        with self.client.session_transaction() as sess:
+            sess["oauth_state"] = "state_abc"
+            sess["oauth_gmail_user_id"] = self.user.id
+            sess.pop("gmail_code_verifier", None)
+
+        res = self.client.get(
+            "/gmail/callback?state=state_abc&code=secret_code_123",
+            follow_redirects=True,
+        )
+        self.assertEqual(res.status_code, 200)
+        self.assertIn(b"verification session", res.data)
+        self.assertNotIn(b"secret_code_123", res.data)
+
+        # Redaction helper sanity check
+        redacted = GmailService.redact_sensitive_error(
+            "https://x/cb?code=abc123&refresh_token=1//secret_rt&access_token=ya29.secret"
+        )
+        self.assertNotIn("abc123", redacted)
+        self.assertNotIn("secret_rt", redacted)
+        self.assertNotIn("ya29.secret", redacted)
+
+    @patch.object(GmailService, "list_messages")
+    def test_inbox_infinite_scroll_and_messages_endpoint(self, mock_list):
+        """Inbox uses single-page infinite scroll instead of Next Page links and serves JSON batches."""
+        # Disconnected user calling /gmail/inbox/messages gets 400 JSON error
+        no_conn_res = self.client.get("/gmail/inbox/messages?page_token=tok2")
+        self.assertEqual(no_conn_res.status_code, 400)
+        self.assertEqual(no_conn_res.get_json()["status"], "error")
+
+        conn = GmailConnection(
+            user_id=self.user.id,
+            email_address="student@gmail.com",
+            access_token="tok_inbox",
+        )
+        db.session.add(conn)
+        db.session.commit()
+
+        mock_list.side_effect = [
+            {
+                "messages": [
+                    {
+                        "id": "m1",
+                        "thread_id": "t1",
+                        "subject": "First Batch Mail",
+                        "sender": "dean@college.edu",
+                        "date": "Nov 28, 2026 09:00 AM",
+                        "snippet": "Initial page item",
+                        "folder": "Inbox",
+                        "labels": ["Inbox"],
+                        "already_imported": False,
+                    }
+                ],
+                "next_page_token": "tok_page_2",
+                "result_size_estimate": 42,
+            },
+            {
+                "messages": [
+                    {
+                        "id": "m2",
+                        "thread_id": "t2",
+                        "subject": "Second Scroll Mail",
+                        "sender": "placements@college.edu",
+                        "date": "Nov 27, 2026 05:30 PM",
+                        "snippet": "Scrolled batch item",
+                        "folder": "Inbox",
+                        "labels": ["Inbox"],
+                        "already_imported": True,
+                    }
+                ],
+                "next_page_token": None,
+                "result_size_estimate": 42,
+            },
+        ]
+
+        inbox_res = self.client.get("/gmail/inbox?preset=inbox&q=college")
+        self.assertEqual(inbox_res.status_code, 200)
+        self.assertIn(b"First Batch Mail", inbox_res.data)
+        self.assertIn(b"gmailScrollSentinel", inbox_res.data)
+        self.assertIn(b"/gmail/inbox/messages", inbox_res.data)
+        self.assertNotIn(b"Next Page", inbox_res.data)
+
+        more_res = self.client.get(
+            "/gmail/inbox/messages?page_token=tok_page_2&preset=inbox&q=college"
+        )
+        self.assertEqual(more_res.status_code, 200)
+        payload = more_res.get_json()
+        self.assertEqual(payload["status"], "ok")
+        self.assertEqual(len(payload["messages"]), 1)
+        self.assertEqual(payload["messages"][0]["id"], "m2")
+        self.assertIsNone(payload["next_page_token"])
+        mock_list.assert_called_with(
+            self.user.id,
+            max_results=25,
+            page_token="tok_page_2",
+            query="college",
+            preset="inbox",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

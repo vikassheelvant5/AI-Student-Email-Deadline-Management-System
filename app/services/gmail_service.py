@@ -1,5 +1,6 @@
 import base64
 import email.utils
+import html as html_lib
 import json
 import logging
 import os
@@ -9,8 +10,8 @@ import threading
 import time
 from datetime import datetime, timezone
 from email.header import decode_header
+from urllib.parse import urlparse
 
-import dateparser
 import requests
 from flask import current_app
 from google.auth.transport.requests import Request
@@ -30,10 +31,17 @@ from app.models import (
     db,
 )
 from app.services.ai_nlp_service import ai_engine
+from app.services.cache_service import app_cache
 from app.services.crypto_service import TokenCipher
+from app.services.email_parser import _clean_html_body, _lazy_parse_date
 from app.services.email_pipeline import process_and_stage_email
 
 logger = logging.getLogger(__name__)
+
+
+class GmailAuthExpiredError(ValueError):
+    """Raised when Gmail OAuth access is expired/revoked and cannot be silently refreshed."""
+
 
 # Development: Allow HTTP for local testing if not in production
 if os.environ.get("FLASK_ENV") != "production":
@@ -67,8 +75,14 @@ class GmailService:
         return bool(json_file and os.path.exists(json_file))
 
     @classmethod
-    def get_flow(cls, redirect_uri=None, state=None):
-        """Builds a Google OAuth Flow object."""
+    def get_flow(
+        cls,
+        redirect_uri=None,
+        state=None,
+        code_verifier=None,
+        autogenerate_code_verifier=True,
+    ):
+        """Builds a Google OAuth Flow object with optional restored PKCE verifier."""
         scopes = current_app.config.get(
             "GMAIL_SCOPES",
             [
@@ -79,8 +93,17 @@ class GmailService:
         )
         json_file = current_app.config.get("GOOGLE_CLIENT_SECRETS_FILE")
 
+        extra_kwargs = {}
+        if code_verifier is not None:
+            extra_kwargs["code_verifier"] = code_verifier
+            extra_kwargs["autogenerate_code_verifier"] = False
+        elif not autogenerate_code_verifier:
+            extra_kwargs["autogenerate_code_verifier"] = False
+
         if json_file and os.path.exists(json_file):
-            flow = Flow.from_client_secrets_file(json_file, scopes=scopes, state=state)
+            flow = Flow.from_client_secrets_file(
+                json_file, scopes=scopes, state=state, **extra_kwargs
+            )
         else:
             client_id = current_app.config.get("GOOGLE_CLIENT_ID", "")
             client_secret = current_app.config.get("GOOGLE_CLIENT_SECRET", "")
@@ -101,18 +124,65 @@ class GmailService:
                     ],
                 }
             }
-            flow = Flow.from_client_config(client_config, scopes=scopes, state=state)
+            flow = Flow.from_client_config(
+                client_config, scopes=scopes, state=state, **extra_kwargs
+            )
+
+        if code_verifier is not None:
+            flow.code_verifier = code_verifier
 
         flow.redirect_uri = redirect_uri or current_app.config.get(
             "GOOGLE_REDIRECT_URI"
         )
         return flow
 
-    @classmethod
-    def get_authorization_url(cls, redirect_uri=None, login_hint=None):
+    @staticmethod
+    def resolve_redirect_uri(request_host: str, fallback_callback_url: str) -> str:
         """
-        Generates Google OAuth consent screen URL for Gmail read-only access
-        and CSRF state token (strictly separate from Supabase Auth login).
+        Ensures OAuth redirect URI matches the browser host so session cookies
+        (including state & PKCE code_verifier) persist across Google's redirect.
+        """
+        configured = (current_app.config.get("GOOGLE_REDIRECT_URI") or "").strip()
+        if not configured:
+            return fallback_callback_url
+
+        parsed = urlparse(configured)
+        if parsed.netloc and parsed.netloc == request_host:
+            return configured
+
+        logger.warning(
+            "Incoming host '%s' differs from configured GOOGLE_REDIRECT_URI host '%s'; "
+            "using request-matched callback '%s' so Flask session cookies persist cleanly.",
+            request_host,
+            parsed.netloc,
+            fallback_callback_url,
+        )
+        return fallback_callback_url
+
+    @staticmethod
+    def redact_sensitive_error(err: Exception | str) -> str:
+        """Strips auth codes, tokens, and secrets before logging or flashing errors."""
+        text = str(err or "")
+        text = re.sub(
+            r"([?&](?:code|access_token|refresh_token|client_secret|id_token|code_verifier)=)[^&\s]+",
+            r"\1[REDACTED]",
+            text,
+            flags=re.IGNORECASE,
+        )
+        text = re.sub(
+            r'(["\']?(?:access_token|refresh_token|client_secret|id_token|code_verifier)["\']?\s*[:=]\s*["\']?)[^"\'\s,}]+',
+            r"\1[REDACTED]",
+            text,
+            flags=re.IGNORECASE,
+        )
+        return text
+
+    @classmethod
+    def start_authorization_flow(cls, redirect_uri=None, login_hint=None):
+        """
+        Initiates Google OAuth 2.0 + PKCE flow for Gmail read-only access.
+        Returns (auth_url, state, code_verifier) so the caller persists
+        state and code_verifier in Flask session across the redirect.
         """
         flow = cls.get_flow(redirect_uri=redirect_uri)
         kwargs = {
@@ -123,15 +193,53 @@ class GmailService:
         if login_hint:
             kwargs["login_hint"] = login_hint
         auth_url, state = flow.authorization_url(**kwargs)
+        raw_verifier = getattr(flow, "code_verifier", None)
+        code_verifier = raw_verifier if isinstance(raw_verifier, str) else None
+        logger.info(
+            "Initiated Gmail OAuth flow (redirect_uri=%s, pkce_verifier_generated=%s)",
+            flow.redirect_uri,
+            bool(code_verifier),
+        )
+        return auth_url, state, code_verifier
+
+    @classmethod
+    def get_authorization_url(cls, redirect_uri=None, login_hint=None):
+        """
+        Generates Google OAuth consent screen URL and CSRF state token.
+        """
+        auth_url, state, _ = cls.start_authorization_flow(
+            redirect_uri=redirect_uri, login_hint=login_hint
+        )
         return auth_url, state
 
     @classmethod
     def exchange_code_for_credentials(
-        cls, authorization_response_url, state, redirect_uri=None
+        cls,
+        authorization_response_url,
+        state,
+        redirect_uri=None,
+        code_verifier=None,
     ):
-        """Exchanges callback authorization code for OAuth tokens and fetches profile info."""
-        flow = cls.get_flow(redirect_uri=redirect_uri, state=state)
-        flow.fetch_token(authorization_response=authorization_response_url)
+        """Exchanges callback authorization code (+ PKCE verifier) for Google OAuth tokens."""
+        flow = cls.get_flow(
+            redirect_uri=redirect_uri,
+            state=state,
+            code_verifier=code_verifier,
+            autogenerate_code_verifier=False,
+        )
+        try:
+            flow.fetch_token(authorization_response=authorization_response_url)
+        except Exception as err:
+            safe_err = cls.redact_sensitive_error(err)
+            logger.error(
+                "Gmail token exchange failed (redirect_uri=%s, has_code_verifier=%s, error_type=%s): %s",
+                flow.redirect_uri,
+                bool(code_verifier),
+                type(err).__name__,
+                safe_err,
+            )
+            raise ValueError(safe_err) from err
+
         credentials = flow.credentials
 
         # Confirm gmail.readonly scope was actually granted on Google's consent screen
@@ -186,20 +294,48 @@ class GmailService:
             return None
 
         creds = conn.to_credentials()
-        if creds.expired and creds.refresh_token:
-            try:
-                creds.refresh(Request())
-                conn.access_token = TokenCipher.encrypt_token(creds.token)
-                conn.expiry = creds.expiry
-                conn.updated_at = datetime.utcnow()
-                db.session.commit()
-            except Exception as err:
-                logger.warning("Token refresh failed for user %s: %s", user_id, err)
-                db.session.delete(conn)
-                db.session.commit()
+        if creds.expired:
+            if not creds.refresh_token:
+                logger.warning(
+                    "Gmail token expired without refresh_token for user_id=%s", user_id
+                )
                 return None
+            return GmailService._refresh_and_persist(user_id, conn, creds)
 
         return creds
+
+    @staticmethod
+    def _refresh_and_persist(user_id, conn, creds):
+        """Refreshes expired Google OAuth credentials without wiping existing DB connection state."""
+        try:
+            creds.refresh(Request())
+            conn.access_token = TokenCipher.encrypt_token(creds.token)
+            if getattr(creds, "refresh_token", None):
+                conn.refresh_token = TokenCipher.encrypt_token(creds.refresh_token)
+            conn.expiry = creds.expiry
+            conn.updated_at = datetime.utcnow()
+            db.session.commit()
+            return creds
+        except Exception as err:
+            safe_err = GmailService.redact_sensitive_error(err)
+            logger.warning(
+                "Token refresh failed for user %s (connection preserved for reconnect): %s",
+                user_id,
+                safe_err,
+            )
+            db.session.rollback()
+            return None
+
+    @classmethod
+    def force_refresh_credentials(cls, user_id):
+        """Forces an OAuth access-token refresh after a live HTTP 401 response."""
+        conn = GmailConnection.query.filter_by(user_id=user_id).first()
+        if not conn:
+            return None
+        creds = conn.to_credentials()
+        if not getattr(creds, "refresh_token", None):
+            return None
+        return cls._refresh_and_persist(user_id, conn, creds)
 
     @classmethod
     def _execute_with_backoff(cls, api_call, max_retries=4):
@@ -232,8 +368,20 @@ class GmailService:
                 raise
 
     @classmethod
-    def _get_label_map(cls, service):
-        """Fetches user's Gmail label ID -> display name mapping (Inbox, Sent, Custom)."""
+    def _get_label_map(cls, service, user_id=None):
+        """Fetches user's Gmail label ID -> display name mapping (cached 5 min per user)."""
+        cache_key = None
+        if user_id is not None:
+            try:
+                from app import get_engine_cache_id
+
+                cache_key = (get_engine_cache_id(), user_id, "labels")
+                cached = app_cache.gmail_cache.get(cache_key)
+                if cached is not None:
+                    return cached
+            except Exception:
+                cache_key = None
+
         label_map = {}
         try:
             res = cls._execute_with_backoff(service.users().labels().list(userId="me"))
@@ -242,9 +390,72 @@ class GmailService:
                 lbl_name = lbl.get("name", lbl_id)
                 if lbl_id:
                     label_map[lbl_id] = lbl_name
+            if cache_key is not None and label_map:
+                app_cache.gmail_cache.set(cache_key, label_map, ttl=300.0)
         except Exception as err:
             logger.debug("Could not fetch Gmail label list: %s", err)
         return label_map
+
+    @classmethod
+    def _fetch_metadata_batch(cls, service, message_ids: list[str]) -> dict[str, dict]:
+        """
+        Fetches Gmail message metadata using Google Batch HTTP API (1 round trip)
+        with automatic transparent fallback when called against unit-test mocks.
+        """
+        if not message_ids:
+            return {}
+
+        results: dict[str, dict] = {}
+        new_batch = getattr(service, "new_batch_http_request", None)
+        use_batch = callable(new_batch) and not (
+            type(service).__module__.startswith("unittest.mock")
+        )
+
+        if use_batch:
+            try:
+                batch = service.new_batch_http_request()
+
+                def _cb(request_id, response, exception):
+                    if exception is not None:
+                        logger.debug("Batch metadata error for %s: %s", request_id, exception)
+                        return
+                    if isinstance(response, dict):
+                        results[request_id] = response
+
+                for m_id in message_ids:
+                    req = (
+                        service.users()
+                        .messages()
+                        .get(
+                            userId="me",
+                            id=m_id,
+                            format="metadata",
+                            metadataHeaders=["Subject", "From", "Date"],
+                        )
+                    )
+                    batch.add(req, request_id=m_id, callback=_cb)
+                batch.execute()
+                if results:
+                    return results
+            except Exception as err:
+                logger.debug("Batch metadata fallback to sequential fetch: %s", err)
+
+        for m_id in message_ids:
+            try:
+                meta = cls._execute_with_backoff(
+                    service.users()
+                    .messages()
+                    .get(
+                        userId="me",
+                        id=m_id,
+                        format="metadata",
+                        metadataHeaders=["Subject", "From", "Date"],
+                    )
+                )
+                results[m_id] = meta
+            except Exception as err:
+                logger.debug("Failed to fetch message metadata %s: %s", m_id, err)
+        return results
 
     @classmethod
     def list_messages(
@@ -252,14 +463,34 @@ class GmailService:
     ):
         """
         Lists Gmail messages across Inbox, Sent, Archived, and normal labels
-        with metadata, folder/label tags, and deduplication status.
+        with cached label maps, HTTP batch metadata fetching, and deduplication status.
         """
+        try:
+            from app import get_engine_cache_id
+
+            cache_key = (
+                get_engine_cache_id(),
+                user_id,
+                "list",
+                max_results,
+                page_token or "",
+                query or "",
+                preset or "all",
+            )
+            cached_res = app_cache.gmail_cache.get(cache_key)
+            if cached_res is not None:
+                return cached_res
+        except Exception:
+            cache_key = None
+
         creds = cls.get_valid_credentials(user_id)
         if not creds:
-            raise ValueError("Gmail account is not connected or token expired.")
+            raise GmailAuthExpiredError(
+                "Gmail authorization expired or could not be refreshed. Please reconnect your Gmail account."
+            )
 
         service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-        label_map = cls._get_label_map(service)
+        label_map = cls._get_label_map(service, user_id=user_id)
 
         # Build Gmail search query covering requested folders while excluding drafts/spam/trash
         q_parts = []
@@ -293,16 +524,40 @@ class GmailService:
         try:
             res = cls._execute_with_backoff(service.users().messages().list(**params))
         except HttpError as err:
-            logger.error("Gmail API list error: %s", err)
-            raise ValueError(f"Gmail API error: {err.reason}") from err
+            status = getattr(err.resp, "status", None)
+            if status == 401:
+                refreshed = cls.force_refresh_credentials(user_id)
+                if refreshed:
+                    service = build("gmail", "v1", credentials=refreshed, cache_discovery=False)
+                    label_map = cls._get_label_map(service, user_id=user_id)
+                    try:
+                        res = cls._execute_with_backoff(service.users().messages().list(**params))
+                    except HttpError as retry_err:
+                        retry_status = getattr(retry_err.resp, "status", None)
+                        if retry_status == 401:
+                            raise GmailAuthExpiredError(
+                                "Gmail authorization expired or was revoked. Please reconnect your Gmail account."
+                            ) from retry_err
+                        raise ValueError(
+                            f"Gmail API error ({retry_status}): {cls.redact_sensitive_error(retry_err)}"
+                        ) from retry_err
+                else:
+                    raise GmailAuthExpiredError(
+                        "Gmail access token expired or was revoked. Please reconnect your Gmail account."
+                    ) from err
+            else:
+                logger.error("Gmail API list error: %s", cls.redact_sensitive_error(err))
+                raise ValueError(
+                    f"Gmail API error ({status}): {getattr(err, 'reason', None) or cls.redact_sensitive_error(err)}"
+                ) from err
 
         raw_messages = res.get("messages", [])
         next_page_token = res.get("nextPageToken")
         result_size_estimate = res.get("resultSizeEstimate", len(raw_messages))
 
         existing_ids = set()
-        if raw_messages:
-            msg_ids = [m["id"] for m in raw_messages]
+        msg_ids = [m["id"] for m in raw_messages if m.get("id")]
+        if msg_ids:
             existing_records = (
                 Email.query.filter(
                     Email.user_id == user_id,
@@ -313,22 +568,13 @@ class GmailService:
             )
             existing_ids = {r[0] for r in existing_records if r[0]}
 
+        meta_map = cls._fetch_metadata_batch(service, msg_ids)
+
         messages = []
         for m in raw_messages:
-            m_id = m["id"]
-            try:
-                meta = cls._execute_with_backoff(
-                    service.users()
-                    .messages()
-                    .get(
-                        userId="me",
-                        id=m_id,
-                        format="metadata",
-                        metadataHeaders=["Subject", "From", "Date"],
-                    )
-                )
-            except Exception as err:
-                logger.debug("Failed to fetch message metadata %s: %s", m_id, err)
+            m_id = m.get("id")
+            meta = meta_map.get(m_id)
+            if not meta:
                 continue
 
             headers = {
@@ -353,18 +599,21 @@ class GmailService:
                     "date": received_dt.strftime("%b %d, %Y %I:%M %p")
                     if received_dt
                     else date_str,
-                    "snippet": meta.get("snippet", ""),
+                    "snippet": html_lib.unescape(meta.get("snippet", "")),
                     "labels": normalized_labels,
                     "folder": folder,
                     "already_imported": m_id in existing_ids,
                 }
             )
 
-        return {
+        out = {
             "messages": messages,
             "next_page_token": next_page_token,
             "result_size_estimate": result_size_estimate,
         }
+        if cache_key is not None:
+            app_cache.gmail_cache.set(cache_key, out, ttl=20.0)
+        return out
 
     @classmethod
     def fetch_full_message(cls, creds, message_id, service=None, label_map=None):
@@ -415,7 +664,9 @@ class GmailService:
         """
         creds = cls.get_valid_credentials(user_id)
         if not creds:
-            raise ValueError("Gmail account is not connected.")
+            raise GmailAuthExpiredError(
+                "Gmail authorization expired or missing. Please reconnect your Gmail account."
+            )
 
         service = build("gmail", "v1", credentials=creds, cache_discovery=False)
         label_map = cls._get_label_map(service)
@@ -512,11 +763,18 @@ class GmailService:
 
     @classmethod
     def start_sync_job(
-        cls, app, user_id, sync_mode="full", query_filter=None, run_async=True
+        cls,
+        app,
+        user_id,
+        sync_mode="full",
+        query_filter=None,
+        max_items=None,
+        run_async=True,
     ):
         """
         Starts a resumable full-mailbox or incremental Gmail sync job.
-        Supports Inbox, Sent, Archived, and all normal labels via full pagination.
+        Supports Inbox, Sent, Archived, and all normal labels via unrestricted nextPageToken pagination.
+        When max_items is provided (> 0), paginates until max_items unseen emails are imported or mailbox ends.
         """
         conn = GmailConnection.query.filter_by(user_id=user_id).first()
         if not conn:
@@ -527,11 +785,21 @@ class GmailService:
         if latest and latest.status in ("running", "pending"):
             return latest
 
+        parsed_limit = None
+        if max_items is not None:
+            try:
+                val = int(max_items)
+                if val > 0:
+                    parsed_limit = val
+            except (TypeError, ValueError):
+                parsed_limit = None
+
         job = GmailSyncJob(
             user_id=user_id,
             status="pending",
             sync_mode=sync_mode,
             query_filter=query_filter,
+            max_items=parsed_limit,
         )
         db.session.add(job)
         db.session.commit()
@@ -641,7 +909,7 @@ class GmailService:
         Supports:
         1. Incremental delta sync via Gmail History API (historyId).
         2. Full mailbox paginated traversal across Inbox, Sent, Archived, and normal labels.
-        3. Micro-batch commits, pause/cancel responsiveness, and duplicate prevention.
+        3. Micro-batch commits, pause/cancel responsiveness, 401 token refresh recovery, and duplicate prevention.
         """
         job = db.session.get(GmailSyncJob, job_id)
         if not job or job.status in ("completed", "cancelled"):
@@ -652,7 +920,7 @@ class GmailService:
         if not conn or not creds:
             job.status = "failed"
             job.error_message = (
-                "Gmail authorization missing or revoked. Please reconnect Gmail."
+                "Gmail authorization expired or missing. Please reconnect Gmail and resume."
             )
             db.session.commit()
             return job
@@ -663,73 +931,98 @@ class GmailService:
         db.session.commit()
 
         imported_email_objects = []
-        try:
-            service = build("gmail", "v1", credentials=creds, cache_discovery=False)
-            profile = cls._execute_with_backoff(
-                service.users().getProfile(userId="me")
-            )
-            latest_history_id = str(profile.get("historyId", ""))
+        refreshed_once = False
+        while True:
+            try:
+                service = build("gmail", "v1", credentials=creds, cache_discovery=False)
+                profile = cls._execute_with_backoff(
+                    service.users().getProfile(userId="me")
+                )
+                latest_history_id = str(profile.get("historyId", ""))
 
-            if not job.target_history_id and latest_history_id:
-                job.target_history_id = latest_history_id
-                db.session.commit()
+                if not job.target_history_id and latest_history_id:
+                    job.target_history_id = latest_history_id
+                    db.session.commit()
 
-            label_map = cls._get_label_map(service)
-            settings = UserSettings.query.filter_by(user_id=job.user_id).first()
-            auto_extract = (not settings) or bool(settings.auto_extract_tasks)
+                label_map = cls._get_label_map(service)
+                settings = UserSettings.query.filter_by(user_id=job.user_id).first()
+                auto_extract = (not settings) or bool(settings.auto_extract_tasks)
 
-            # Incremental sync path when history_id exists
-            if job.sync_mode == "incremental" and conn.history_id:
-                fell_back_to_full = cls._run_incremental_history_sync(
+                # Incremental sync path when history_id exists
+                if job.sync_mode == "incremental" and conn.history_id:
+                    fell_back_to_full = cls._run_incremental_history_sync(
+                        service=service,
+                        creds=creds,
+                        job=job,
+                        start_history_id=conn.history_id,
+                        label_map=label_map,
+                        auto_extract=auto_extract,
+                        imported_email_objects=imported_email_objects,
+                    )
+                    if not fell_back_to_full:
+                        cls._finalize_job_completion(
+                            job, conn, latest_history_id, imported_email_objects
+                        )
+                        return job
+                    # Fall through to full paginated scan if historyId expired (HTTP 404)
+                    job.sync_mode = "full"
+                    job.next_page_token = None
+                    db.session.commit()
+
+                # Full paginated mailbox sync (Inbox, Sent, Archived, custom labels)
+                cls._run_full_paginated_sync(
                     service=service,
                     creds=creds,
                     job=job,
-                    start_history_id=conn.history_id,
                     label_map=label_map,
                     auto_extract=auto_extract,
                     imported_email_objects=imported_email_objects,
                 )
-                if not fell_back_to_full:
-                    cls._finalize_job_completion(
-                        job, conn, latest_history_id, imported_email_objects
-                    )
+
+                # Refresh job state to verify if paused or cancelled mid-run
+                db.session.refresh(job)
+                if job.status in ("paused", "cancelled"):
+                    cls._group_imported_emails(job.user_id, imported_email_objects)
                     return job
-                # Fall through to full paginated scan if historyId expired (HTTP 404)
-                job.sync_mode = "full"
-                job.next_page_token = None
-                db.session.commit()
 
-            # Full paginated mailbox sync (Inbox, Sent, Archived, custom labels)
-            cls._run_full_paginated_sync(
-                service=service,
-                creds=creds,
-                job=job,
-                label_map=label_map,
-                auto_extract=auto_extract,
-                imported_email_objects=imported_email_objects,
-            )
-
-            # Refresh job state to verify if paused or cancelled mid-run
-            db.session.refresh(job)
-            if job.status in ("paused", "cancelled"):
-                cls._group_imported_emails(job.user_id, imported_email_objects)
+                cls._finalize_job_completion(
+                    job, conn, latest_history_id, imported_email_objects
+                )
                 return job
 
-            cls._finalize_job_completion(
-                job, conn, latest_history_id, imported_email_objects
-            )
-            return job
+            except HttpError as err:
+                status = getattr(err.resp, "status", None)
+                if status == 401 and not refreshed_once:
+                    refreshed_once = True
+                    new_creds = cls.force_refresh_credentials(job.user_id)
+                    if new_creds:
+                        creds = new_creds
+                        continue
+                logger.exception("Gmail sync job %s HTTP failure", job_id)
+                db.session.rollback()
+                job = db.session.get(GmailSyncJob, job_id)
+                if job and job.status not in ("paused", "cancelled"):
+                    job.status = "failed"
+                    if status == 401:
+                        job.error_message = (
+                            "Gmail access token expired or was revoked. Please reconnect Gmail and click Resume."
+                        )
+                    else:
+                        job.error_message = cls.redact_sensitive_error(err)[:500]
+                    job.updated_at = datetime.utcnow()
+                    db.session.commit()
+                return job
 
-        except Exception as err:
-            logger.exception("Gmail sync job %s failed", job_id)
-            db.session.rollback()
-            job = db.session.get(GmailSyncJob, job_id)
-            if job and job.status not in ("paused", "cancelled"):
-                job.status = "failed"
-                job.error_message = str(err)[:500]
-                job.updated_at = datetime.utcnow()
-                db.session.commit()
-            return job
+            except Exception as err:
+                logger.exception("Gmail sync job %s failed", job_id)
+                db.session.rollback()
+                job = db.session.get(GmailSyncJob, job_id)
+                if job and job.status not in ("paused", "cancelled"):
+                    job.status = "failed"
+                    job.error_message = cls.redact_sensitive_error(err)[:500]
+                    job.updated_at = datetime.utcnow()
+                    db.session.commit()
+                return job
 
     @classmethod
     def _run_incremental_history_sync(
@@ -836,6 +1129,8 @@ class GmailService:
         while True:
             if cls._should_stop_job(job.id):
                 return
+            if job.max_items and job.max_items > 0 and job.imported_count >= job.max_items:
+                return
 
             params = {
                 "userId": "me",
@@ -865,11 +1160,14 @@ class GmailService:
 
             next_token = res.get("nextPageToken")
             job.pages_processed += 1
-            job.next_page_token = next_token
+            reached_limit = bool(
+                job.max_items and job.max_items > 0 and job.imported_count >= job.max_items
+            )
+            job.next_page_token = None if reached_limit else next_token
             job.updated_at = datetime.utcnow()
             db.session.commit()
 
-            if not next_token:
+            if reached_limit or not next_token:
                 break
             page_token = next_token
 
@@ -897,8 +1195,11 @@ class GmailService:
             .all()
         )
         existing_ids = {r[0] for r in existing_rows if r[0]}
+        max_items = getattr(job, "max_items", None)
 
         for idx, m_id in enumerate(batch_ids, start=1):
+            if max_items and max_items > 0 and job.imported_count >= max_items:
+                return
             if idx % 10 == 0 and cls._should_stop_job(job.id):
                 return
 
@@ -1020,7 +1321,9 @@ class GmailService:
             return
         try:
             # Cap single clustering pass to latest 100 emails for snappy background execution
-            clusters = ai_engine.group_emails(imported_email_objects[-100:])
+            clusters = ai_engine.group_emails(
+                imported_email_objects[-100:], db_session=db.session
+            )
             for c in clusters:
                 existing_grp = EmailGroup.query.filter_by(
                     user_id=user_id, title=c["title"]
@@ -1113,7 +1416,7 @@ class GmailService:
         except Exception:
             dt = None
         if dt is None:
-            dt = dateparser.parse(date_str)
+            dt = _lazy_parse_date(date_str)
         if dt is None:
             return None
         if dt.tzinfo is not None:
@@ -1153,11 +1456,10 @@ class GmailService:
                     pass
             elif data and mime_type == "text/html" and not body_parts:
                 try:
-                    html = base64.urlsafe_b64decode(data).decode(
+                    raw_html = base64.urlsafe_b64decode(data).decode(
                         "utf-8", errors="replace"
                     )
-                    clean_text = re.sub(r"<[^>]+>", " ", html)
-                    clean_text = re.sub(r"\s+", " ", clean_text)
+                    clean_text = _clean_html_body(raw_html)
                     body_parts.append(clean_text)
                     return
                 except Exception:

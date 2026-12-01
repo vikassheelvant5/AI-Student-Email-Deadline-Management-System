@@ -3,10 +3,44 @@
 {% block title %}AI Email Assistant (RAG) - Student AI{% endblock %}
 {% block header_title %}AI Assistant & RAG Email Search{% endblock %}
 
+{% block lib_threejs %}
+<script src="https://cdn.jsdelivr.net/npm/three@0.147.0/build/three.min.js" defer></script>
+{% endblock %}
+
 {% block content %}
-<div class="row justify-content-center">
-    <div class="col-lg-10">
-        <div class="card p-0 overflow-hidden shadow-sm">
+<div class="row g-3 align-items-stretch">
+    <div class="col-xl-3 d-none d-xl-block">
+        <div class="card dribbble-hero-card p-3 h-100 d-flex flex-column">
+            <div class="d-flex align-items-center gap-2 mb-2">
+                <span class="pulse-dot"></span>
+                <span class="small fw-bold text-body">Hybrid RAG Core</span>
+            </div>
+            <div class="ai-brain-wrapper ai-brain-sm mb-3">
+                <div class="ai-brain-canvas-slot" data-ai-brain-stage aria-label="3D AI Co-Pilot Brain"></div>
+            </div>
+            <h6 class="fw-bold mb-1">Zero-Hallucination Grounding</h6>
+            <p class="text-secondary small mb-3">
+                Combines real-time SQL date/status queries with cached semantic vector retrieval over your imported emails, tasks, placements, and deadlines.
+            </p>
+            <div class="mt-auto d-flex flex-column gap-2 small">
+                <div class="p-2 rounded-3 bg-body-tertiary border d-flex align-items-center gap-2">
+                    <i class="bi bi-database-lock text-success"></i>
+                    <span class="text-secondary">Strict User Isolation</span>
+                </div>
+                <div class="p-2 rounded-3 bg-body-tertiary border d-flex align-items-center gap-2">
+                    <i class="bi bi-chat-square-text text-primary"></i>
+                    <span class="text-secondary">Follow-Up Context Aware</span>
+                </div>
+                <div class="p-2 rounded-3 bg-body-tertiary border d-flex align-items-center gap-2">
+                    <i class="bi bi-link-45deg text-primary"></i>
+                    <span class="text-secondary">Clickable Dated Citations</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-xl-9">
+        <div class="card p-0 overflow-hidden">
             <!-- Chat Header -->
             <div class="card-header bg-body p-3 border-bottom d-flex justify-content-between align-items-center">
                 <div class="d-flex align-items-center gap-2">
@@ -15,7 +49,7 @@
                     </div>
                     <div>
                         <h6 class="fw-bold mb-0">Student Email AI Co-Pilot</h6>
-                        <small class="text-secondary" style="font-size: 0.75rem;">Grounded RAG strictly over your uploaded emails & tasks</small>
+                        <small class="text-secondary" style="font-size: 0.75rem;">Hybrid SQL + semantic RAG over your imported emails &amp; tasks</small>
                     </div>
                 </div>
 
@@ -27,11 +61,18 @@
             <!-- Suggested Quick Questions -->
             <div class="p-2 bg-body-tertiary border-bottom d-flex align-items-center gap-1 overflow-x-auto text-nowrap">
                 <span class="small fw-semibold text-secondary me-2 ps-2" style="font-size: 0.72rem;">Suggested:</span>
-                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What are my upcoming deadlines?</button>
-                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which placement drives have been announced?</button>
-                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Show all scholarship emails</button>
-                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What tasks are pending?</button>
-                <button class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which assignments are due this week?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Show my latest 10 emails</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What are my upcoming deadlines?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which assignments are pending?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Show placement drive announcements</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which companies have announced recruitment?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Show scholarship-related emails</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What is my next examination?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which emails require immediate attention?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Summarize my latest college announcements</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Find internship opportunities</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">Which tasks are overdue?</button>
+                <button type="button" class="btn btn-sm btn-light border rounded-pill py-0 px-2 quick-prompt" style="font-size: 0.75rem;">What should I complete this week?</button>
             </div>
 
             <!-- Messages Window -->
@@ -44,10 +85,10 @@
                             <strong class="small">StudentAI Co-Pilot</strong>
                         </div>
                         <p class="mb-1">
-                            Hello! I am your AI Academic Assistant. Ask me anything about your university emails, exam timetables, assignment deadlines, or placement eligibility requirements.
+                            Hello! Ask me about your latest emails, deadlines, pending or overdue tasks, exams, assignments, placement drives, companies hiring, internships, scholarships, or announcements. You can also ask follow-up questions like &ldquo;When is the deadline for the first one?&rdquo; or &ldquo;Am I eligible for it?&rdquo;
                         </p>
                         <small class="text-secondary d-block" style="font-size: 0.72rem;">
-                            🔒 Answers are strictly verified against your stored records and never hallucinated.
+                            Answers are grounded strictly in your imported database records with source email subjects, dates, and links.
                         </small>
                     </div>
 
@@ -63,16 +104,24 @@
                             {% endif %}
                             <small class="text-body-secondary ms-auto" style="font-size: 0.68rem;">{{ msg.created_at.strftime('%I:%M %p') }}</small>
                         </div>
+                        {% if msg.sender == 'user' %}
                         <div class="message-text" style="white-space: pre-wrap;">{{ msg.message }}</div>
+                        {% else %}
+                        <div class="message-text js-chat-markdown" data-raw-md="{{ msg.message }}"></div>
+                        {% endif %}
 
                         {% set sources = msg.get_sources() %}
                         {% if sources %}
                         <div class="mt-2 pt-2 border-top">
-                            <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Sources:</small>
+                            <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Source Emails (click to open):</small>
                             <div class="d-flex flex-wrap gap-1">
                                 {% for s in sources %}
-                                <a href="{{ url_for('emails.detail', email_id=s.id) }}" class="citation-pill" target="_blank">
-                                    <i class="bi bi-link-45deg"></i> {{ s.subject[:35] }}...
+                                <a href="{{ url_for('emails.detail', email_id=s.id) }}" class="citation-pill" target="_blank" rel="noopener noreferrer" title="{{ s.subject }}">
+                                    <i class="bi bi-envelope-open"></i>
+                                    <span>{{ s.subject[:42] }}{% if s.subject|length > 42 %}...{% endif %}</span>
+                                    {% if s.received_date_short or s.received_date %}
+                                    <span class="citation-date">&middot; {{ s.received_date_short or s.received_date }}</span>
+                                    {% endif %}
                                 </a>
                                 {% endfor %}
                             </div>
@@ -85,7 +134,7 @@
                 <!-- Input Box -->
                 <div class="p-3 bg-body border-top">
                     <form id="chatForm" class="d-flex gap-2">
-                        <input type="text" id="chatInput" class="form-control" placeholder="Ask about deadlines, exam dates, placements or assignments..." autocomplete="off" required>
+                        <input type="text" id="chatInput" class="form-control" placeholder="Ask a question or follow-up (e.g. Show my latest 10 emails, Which tasks are overdue?)..." autocomplete="off" required>
                         <button type="submit" class="btn btn-primary d-flex align-items-center gap-2 px-3" id="sendBtn">
                             <i class="bi bi-send-fill"></i>
                             <span class="d-none d-sm-inline">Ask</span>
@@ -105,25 +154,104 @@
     const chatInput = document.getElementById('chatInput');
     const sendBtn = document.getElementById('sendBtn');
     const clearBtn = document.getElementById('clearChatBtn');
+    const quickPromptBtns = document.querySelectorAll('.quick-prompt');
+    const activeSessionId = {{ session.id|tojson }};
+    const sendEndpoint = {{ url_for('chat.send_message')|tojson }};
+    const clearEndpoint = {{ url_for('chat.clear_chat')|tojson }};
+    let isSending = false;
 
-    // Scroll to bottom
+    function escapeHtml(text) {
+        const div = document.createElement('div');
+        div.textContent = text == null ? '' : String(text);
+        return div.innerHTML;
+    }
+
+    function renderChatMarkdown(rawText) {
+        const escaped = escapeHtml(rawText);
+        const lines = escaped.split(/\r?\n/);
+        const htmlLines = lines.map(line => {
+            let formatted = line;
+            // Headings (### ...)
+            if (formatted.startsWith('### ')) {
+                formatted = `<div class="chat-md-h">${formatted.slice(4)}</div>`;
+            }
+            // Bold (**text**)
+            formatted = formatted.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+            // Inline code (`text`)
+            formatted = formatted.replace(/`([^`]+)`/g, '<code class="chat-inline-code">$1</code>');
+            // Clickable safe markdown links [label](/emails/123) or https://
+            formatted = formatted.replace(
+                /\[([^\]]+)\]\(((?:\/emails\/\d+|#email-\d+|https?:\/\/[^\s)]+))\)/g,
+                (_m, label, url) => {
+                    const safeHref = url.startsWith('#email-')
+                        ? '/emails/' + url.slice('#email-'.length)
+                        : url;
+                    return `<a href="${safeHref}" class="chat-email-link fw-semibold" target="_blank" rel="noopener noreferrer">${label}</a>`;
+                }
+            );
+            return formatted;
+        });
+        return htmlLines.join('<br>');
+    }
+
+    // Format previously saved assistant messages on initial load
+    document.querySelectorAll('.js-chat-markdown').forEach(el => {
+        const raw = el.getAttribute('data-raw-md') || '';
+        el.innerHTML = renderChatMarkdown(raw);
+    });
+
     function scrollToBottom() {
-        chatContainer.scrollTop = chatContainer.scrollHeight;
+        if (chatContainer) {
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        }
     }
     scrollToBottom();
 
-    // Quick prompts
-    document.querySelectorAll('.quick-prompt').forEach(btn => {
+    function setSendingState(active) {
+        isSending = active;
+        if (sendBtn) sendBtn.disabled = active;
+        if (chatInput) chatInput.readOnly = active;
+        quickPromptBtns.forEach(b => { b.disabled = active; });
+    }
+
+    function buildSourcesHtml(sources) {
+        if (!Array.isArray(sources) || sources.length === 0) return '';
+        const pills = sources.map(s => {
+            const subj = String(s.subject || '(No Subject)');
+            const trunc = subj.length > 42 ? subj.substring(0, 42) + '...' : subj;
+            const dateBadge = s.received_date_short || s.received_date || '';
+            return `
+                <a href="/emails/${Number(s.id)}" class="citation-pill" target="_blank" rel="noopener noreferrer" title="${escapeHtml(subj)}">
+                    <i class="bi bi-envelope-open"></i>
+                    <span>${escapeHtml(trunc)}</span>
+                    ${dateBadge ? `<span class="citation-date">&middot; ${escapeHtml(dateBadge)}</span>` : ''}
+                </a>
+            `;
+        }).join('');
+        return `
+            <div class="mt-2 pt-2 border-top">
+                <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Source Emails (click to open):</small>
+                <div class="d-flex flex-wrap gap-1">${pills}</div>
+            </div>
+        `;
+    }
+
+    // Quick prompts (prevent duplicate sends)
+    quickPromptBtns.forEach(btn => {
         btn.addEventListener('click', () => {
-            chatInput.value = btn.textContent;
+            if (isSending) return;
+            chatInput.value = btn.textContent.trim();
             chatForm.dispatchEvent(new Event('submit'));
         });
     });
 
     chatForm.addEventListener('submit', async (e) => {
         e.preventDefault();
+        if (isSending) return;
         const query = chatInput.value.trim();
         if (!query) return;
+
+        setSendingState(true);
 
         // Render user message bubble
         const userBubble = document.createElement('div');
@@ -133,86 +261,89 @@
                 <strong class="small">You</strong>
                 <small class="ms-auto" style="font-size: 0.68rem;">Just now</small>
             </div>
-            <div class="message-text">${escapeHtml(query)}</div>
+            <div class="message-text" style="white-space: pre-wrap;">${escapeHtml(query)}</div>
         `;
         chatContainer.appendChild(userBubble);
         chatInput.value = '';
         scrollToBottom();
 
-        // Render loading indicator
-        const loadingBubble = document.createElement('div');
-        loadingBubble.className = 'chat-bubble chat-bubble-assistant';
-        loadingBubble.id = 'loadingBubble';
-        loadingBubble.innerHTML = `
+        // Render animated typing indicator bubble
+        const startedAt = performance.now();
+        const typingBubble = document.createElement('div');
+        typingBubble.className = 'chat-bubble chat-bubble-assistant';
+        typingBubble.id = 'typingIndicatorBubble';
+        typingBubble.setAttribute('role', 'status');
+        typingBubble.setAttribute('aria-live', 'polite');
+        typingBubble.innerHTML = `
             <div class="d-flex align-items-center gap-2">
-                <div class="spinner-border spinner-border-sm text-primary" role="status"></div>
-                <small class="text-secondary">Retrieving email embeddings and reasoning...</small>
+                <i class="bi bi-robot text-primary"></i>
+                <span class="typing-indicator" aria-label="AI assistant is typing">
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                    <span class="typing-dot"></span>
+                </span>
+                <small class="text-secondary">Searching your emails &amp; tasks...</small>
             </div>
         `;
-        chatContainer.appendChild(loadingBubble);
+        chatContainer.appendChild(typingBubble);
         scrollToBottom();
 
         try {
-            const res = await fetch("{{ url_for('chat.send_message') }}", {
+            const fetcher = window.appPerf && window.appPerf.guardedFetch
+                ? (u, opts) => window.appPerf.guardedFetch('chat-send', u, opts)
+                : fetch;
+            const res = await fetcher(sendEndpoint, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ message: query, session_id: {{ session.id }} })
+                body: JSON.stringify({ message: query, session_id: activeSessionId })
             });
             const data = await res.json();
-            loadingBubble.remove();
+            const elapsedMs = Math.round(performance.now() - startedAt);
+            typingBubble.remove();
 
-            if (data.status === 'success') {
+            if (res.ok && data.status === 'success') {
                 const assistantBubble = document.createElement('div');
                 assistantBubble.className = 'chat-bubble chat-bubble-assistant';
-                
-                let sourcesHtml = '';
-                if (data.sources && data.sources.length > 0) {
-                    sourcesHtml = `
-                        <div class="mt-2 pt-2 border-top">
-                            <small class="text-secondary fw-semibold d-block mb-1" style="font-size: 0.7rem;">Verified Sources:</small>
-                            <div class="d-flex flex-wrap gap-1">
-                                ${data.sources.map(s => `
-                                    <a href="/emails/${s.id}" class="citation-pill" target="_blank">
-                                        <i class="bi bi-link-45deg"></i> ${escapeHtml(s.subject.substring(0, 35))}...
-                                    </a>
-                                `).join('')}
-                            </div>
-                        </div>
-                    `;
-                }
-
                 assistantBubble.innerHTML = `
                     <div class="d-flex align-items-center gap-2 mb-1">
                         <i class="bi bi-robot text-primary"></i>
                         <strong class="small">StudentAI Co-Pilot</strong>
-                        <small class="text-body-secondary ms-auto" style="font-size: 0.68rem;">Just now</small>
+                        <small class="text-body-secondary ms-auto tabular-nums" style="font-size: 0.68rem;">${elapsedMs}ms</small>
                     </div>
-                    <div class="message-text" style="white-space: pre-wrap;">${escapeHtml(data.reply)}</div>
-                    ${sourcesHtml}
+                    <div class="message-text">${renderChatMarkdown(data.reply)}</div>
+                    ${buildSourcesHtml(data.sources)}
                 `;
                 chatContainer.appendChild(assistantBubble);
                 scrollToBottom();
+            } else {
+                const errBubble = document.createElement('div');
+                errBubble.className = 'chat-bubble chat-bubble-assistant text-danger';
+                errBubble.textContent = data.error || 'Could not process your question.';
+                chatContainer.appendChild(errBubble);
+                scrollToBottom();
             }
-        } catch (err) {
-            loadingBubble.remove();
+        } catch (_err) {
+            typingBubble.remove();
             const errBubble = document.createElement('div');
             errBubble.className = 'chat-bubble chat-bubble-assistant text-danger';
-            errBubble.textContent = "Failed to connect to the AI engine. Please verify server status.";
+            errBubble.textContent = 'Failed to connect to the AI engine. Please verify server status.';
             chatContainer.appendChild(errBubble);
             scrollToBottom();
+        } finally {
+            setSendingState(false);
+            if (chatInput) chatInput.focus();
         }
     });
 
     clearBtn.addEventListener('click', async () => {
-        if (!confirm('Clear all conversation messages?')) return;
-        await fetch("{{ url_for('chat.clear_chat') }}", { method: 'POST' });
-        window.location.reload();
+        if (isSending || !confirm('Clear all conversation messages?')) return;
+        clearBtn.disabled = true;
+        try {
+            await fetch(clearEndpoint, { method: 'POST' });
+            window.location.reload();
+        } finally {
+            clearBtn.disabled = false;
+        }
     });
-
-    function escapeHtml(text) {
-        const div = document.createElement('div');
-        div.textContent = text;
-        return div.innerHTML;
-    }
 </script>
 {% endblock %}

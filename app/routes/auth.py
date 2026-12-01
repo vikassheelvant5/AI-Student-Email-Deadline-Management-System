@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urlparse
 
 from flask import (
     Blueprint,
@@ -117,8 +118,17 @@ def login():
         if user and user.check_password(password):
             login_user(user, remember=remember)
             flash(f"Welcome back, {user.full_name or user.username}!", "success")
-            next_page = request.args.get("next")
-            return redirect(next_page or url_for("dashboard.index"))
+            next_page = (request.args.get("next") or "").strip()
+            parsed_next = urlparse(next_page)
+            if (
+                next_page
+                and not parsed_next.scheme
+                and not parsed_next.netloc
+                and next_page.startswith("/")
+                and not next_page.startswith("//")
+            ):
+                return redirect(next_page)
+            return redirect(url_for("dashboard.index"))
         else:
             flash("Invalid username or password. Please try again.", "danger")
 
@@ -271,11 +281,11 @@ def profile():
         db.session.commit()
 
     if request.method == "POST":
-        current_user.full_name = request.form.get(
-            "full_name", current_user.full_name
+        current_user.full_name = (
+            request.form.get("full_name") or current_user.full_name or ""
         ).strip()
-        profile.degree = request.form.get("degree", profile.degree).strip()
-        profile.branch = request.form.get("branch", profile.branch).strip()
+        profile.degree = (request.form.get("degree") or profile.degree or "B.Tech").strip()
+        profile.branch = (request.form.get("branch") or profile.branch or "").strip()
 
         try:
             profile.cgpa = float(request.form.get("cgpa", profile.cgpa))
@@ -294,12 +304,29 @@ def profile():
         except (ValueError, TypeError):
             pass
 
-        profile.college_name = request.form.get(
-            "college_name", profile.college_name
+        sem_raw = (request.form.get("current_semester") or "").strip()
+        if sem_raw == "":
+            profile.current_semester = None
+        else:
+            try:
+                sem_val = int(sem_raw)
+                if 1 <= sem_val <= 10:
+                    profile.current_semester = sem_val
+            except (ValueError, TypeError):
+                pass
+
+        profile.college_name = (
+            request.form.get("college_name") if "college_name" in request.form else (profile.college_name or "")
         ).strip()
-        profile.phone = request.form.get("phone", profile.phone).strip()
-        profile.skills = request.form.get("skills", profile.skills).strip()
-        profile.bio = request.form.get("bio", profile.bio).strip()
+        profile.phone = (
+            request.form.get("phone") if "phone" in request.form else (profile.phone or "")
+        ).strip()
+        profile.skills = (
+            request.form.get("skills") if "skills" in request.form else (profile.skills or "")
+        ).strip()
+        profile.bio = (
+            request.form.get("bio") if "bio" in request.form else (profile.bio or "")
+        ).strip()
 
         db.session.commit()
         flash("Profile details updated successfully.", "success")
