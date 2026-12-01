@@ -478,7 +478,7 @@ def sync_status():
     )
 
 
-@gmail_bp.route("/disconnect", methods=["GET", "POST"])
+@gmail_bp.route("/disconnect", methods=["POST"])
 @login_required
 def disconnect():
     """Disconnects and revokes user's Gmail authorization (keeps StudentAI login active)."""

@@ -1,5 +1,49 @@
 // Main Application UI Controller — Semantic Token Reader, Charts & Infinite Scroll
 
+window.getCsrfToken = function () {
+    const meta = document.querySelector('meta[name="csrf-token"]');
+    return meta ? (meta.getAttribute('content') || '') : '';
+};
+
+// Automatically attach X-CSRFToken to same-origin state-changing fetch() requests
+(function installGlobalCsrfFetch() {
+    if (typeof window.fetch !== 'function' || window.__csrfFetchInstalled) return;
+    window.__csrfFetchInstalled = true;
+    const origFetch = window.fetch.bind(window);
+    const unsafeMethods = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+
+    window.fetch = function (input, init = {}) {
+        const method = String(
+            (init && init.method) || (input && typeof input === 'object' && input.method) || 'GET'
+        ).toUpperCase();
+
+        if (unsafeMethods.has(method)) {
+            let isSameOrigin = true;
+            try {
+                const rawUrl = typeof input === 'string' ? input : (input && input.url) || '';
+                if (rawUrl) {
+                    const resolved = new URL(rawUrl, window.location.origin);
+                    isSameOrigin = resolved.origin === window.location.origin;
+                }
+            } catch (e) {
+                isSameOrigin = false;
+            }
+
+            if (isSameOrigin) {
+                const token = window.getCsrfToken();
+                if (token) {
+                    const headers = new Headers(init.headers || (input instanceof Request ? input.headers : undefined));
+                    if (!headers.has('X-CSRFToken') && !headers.has('X-CSRF-Token')) {
+                        headers.set('X-CSRFToken', token);
+                    }
+                    init = Object.assign({}, init, { headers });
+                }
+            }
+        }
+        return origFetch(input, init);
+    };
+})();
+
 window.getDribbbleTokens = function () {
     const styles = getComputedStyle(document.documentElement);
     const read = (name, fallback) => (styles.getPropertyValue(name) || '').trim() || fallback;

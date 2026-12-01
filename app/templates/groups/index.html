@@ -36,6 +36,7 @@
                 Scholarships, and Internships).</p>
         </div>
         <form method="POST" action="{{ url_for('groups.auto_group') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-primary d-flex align-items-center gap-2 shadow-sm">
                 <i class="bi bi-diagram-3-fill"></i> Discover &amp; Group Related Emails
             </button>
@@ -104,6 +105,7 @@
         threads automatically.</p>
     <div>
         <form method="POST" action="{{ url_for('groups.auto_group') }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-primary btn-sm">
                 <i class="bi bi-magic"></i> Run AI Auto-Grouping
             </button>

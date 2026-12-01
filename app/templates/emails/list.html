@@ -164,6 +164,7 @@
 
                 <form method="POST" action="{{ url_for('emails.toggle_important', email_id=email.id) }}"
                     class="d-inline js-toggle-form" data-toggle-kind="important" data-email-id="{{ email.id }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit"
                         class="btn btn-sm {% if email.is_important %}btn-warning text-dark{% else %}btn-outline-warning text-body{% endif %} js-imp-btn"
                         title="{% if email.is_important %}Remove Important{% else %}Mark as Important{% endif %}"
@@ -174,6 +175,7 @@
 
                 <form method="POST" action="{{ url_for('emails.toggle_read', email_id=email.id) }}"
                     class="d-inline js-toggle-form" data-toggle-kind="read" data-email-id="{{ email.id }}">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-outline-secondary js-read-btn"
                         title="{% if email.is_read %}Mark as Unread{% else %}Mark as Read{% endif %}"
                         aria-label="Toggle Read Status">
@@ -398,6 +400,11 @@
             impForm.className = 'd-inline js-toggle-form';
             impForm.dataset.toggleKind = 'important';
             impForm.dataset.emailId = String(item.id);
+            const impCsrf = document.createElement('input');
+            impCsrf.type = 'hidden';
+            impCsrf.name = 'csrf_token';
+            impCsrf.value = window.getCsrfToken ? window.getCsrfToken() : '';
+            impForm.appendChild(impCsrf);
             const impBtn = document.createElement('button');
             impBtn.type = 'submit';
             impBtn.className = 'btn btn-sm js-imp-btn ' + (item.is_important ? 'btn-warning text-dark' : 'btn-outline-warning text-body');
@@ -417,6 +424,11 @@
             readForm.className = 'd-inline js-toggle-form';
             readForm.dataset.toggleKind = 'read';
             readForm.dataset.emailId = String(item.id);
+            const readCsrf = document.createElement('input');
+            readCsrf.type = 'hidden';
+            readCsrf.name = 'csrf_token';
+            readCsrf.value = window.getCsrfToken ? window.getCsrfToken() : '';
+            readForm.appendChild(readCsrf);
             const readBtn = document.createElement('button');
             readBtn.type = 'submit';
             readBtn.className = 'btn btn-sm btn-outline-secondary js-read-btn';

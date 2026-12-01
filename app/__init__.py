@@ -2,13 +2,15 @@ import os
 import sqlite3
 import threading
 
-from flask import Flask, request
+from flask import Flask, jsonify, request
 from flask_login import LoginManager, current_user
+from flask_wtf.csrf import CSRFError, CSRFProtect
 from sqlalchemy import event, inspect, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
+from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import config_by_name
+from app.config import config_by_name, normalize_database_url, validate_production_config
 from app.models import (
     BackgroundJob,
     GmailConnection,
@@ -24,6 +26,7 @@ login_manager = LoginManager()
 login_manager.login_view = "auth.login"
 login_manager.login_message = "Please log in to access your student dashboard."
 login_manager.login_message_category = "info"
+csrf = CSRFProtect()
 
 _engine_id_lock = threading.Lock()
 _next_engine_id = 0
@@ -164,8 +167,9 @@ def _ensure_database_schema():
                         text("ALTER TABLE emails ADD COLUMN ai_insights TEXT;")
                     )
                 if "ai_processed_at" not in email_cols:
+                    ts_type = "DATETIME" if is_sqlite else "TIMESTAMP"
                     conn.execute(
-                        text("ALTER TABLE emails ADD COLUMN ai_processed_at DATETIME;")
+                        text(f"ALTER TABLE emails ADD COLUMN ai_processed_at {ts_type};")
                     )
                 if "ai_edited_by_user" not in email_cols:
                     conn.execute(
@@ -384,12 +388,52 @@ def create_app(config_name=None):
     app = Flask(__name__)
     app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
 
+    if config_name == "production" and not app.config.get("TESTING"):
+        # Ensure live production environment variables always govern config values
+        for key in (
+            "SECRET_KEY",
+            "TOKEN_ENCRYPTION_KEY",
+            "GOOGLE_REDIRECT_URI",
+            "SUPABASE_REDIRECT_URI",
+        ):
+            app.config[key] = (os.environ.get(key) or "").strip()
+
+        db_url = normalize_database_url(os.environ.get("DATABASE_URL"))
+        if db_url:
+            app.config["SQLALCHEMY_DATABASE_URI"] = db_url
+            app.config["SQLALCHEMY_ENGINE_OPTIONS"] = (
+                {"pool_pre_ping": True}
+                if db_url.startswith("sqlite:")
+                else {"pool_pre_ping": True, "pool_recycle": 300}
+            )
+
+        validate_production_config(app.config)
+
+    # Trust Render / reverse-proxy headers so external URLs and HTTPS cookies work
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
+
     # Ensure upload folder exists
     os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
 
     # Initialize extensions
     db.init_app(app)
     login_manager.init_app(app)
+    csrf.init_app(app)
+
+    @app.errorhandler(CSRFError)
+    def handle_csrf_error(_err):
+        wants_json = (
+            request.is_json
+            or request.headers.get("X-Requested-With") == "XMLHttpRequest"
+            or request.path.startswith("/api/")
+            or request.accept_mimetypes.best == "application/json"
+        )
+        if wants_json:
+            return jsonify({"status": "error", "message": "Invalid or missing CSRF token."}), 400
+        return (
+            "CSRF validation failed. Please refresh the page and try again.",
+            400,
+        )
 
     # Create missing tables and idempotently align existing tables
     with app.app_context():
@@ -530,8 +574,23 @@ def create_app(config_name=None):
     app.register_blueprint(jobs_bp, url_prefix="/jobs")
     app.register_blueprint(settings_bp, url_prefix="/settings")
 
+    @app.route("/health", methods=["GET"])
+    @app.route("/healthz", methods=["GET"])
+    def health_check():
+        """Lightweight health-check endpoint for Render."""
+        try:
+            db.session.execute(text("SELECT 1"))
+            return jsonify({"status": "ok", "database": "connected"}), 200
+        except Exception:
+            return jsonify({"status": "degraded", "database": "unavailable"}), 503
+
     # Initialize background scheduler (skip duplicate parent reloader process)
-    if not app.config.get("TESTING"):
+    scheduler_enabled = os.environ.get("SCHEDULER_ENABLED", "true").lower() in (
+        "true",
+        "1",
+        "yes",
+    )
+    if not app.config.get("TESTING") and scheduler_enabled:
         should_start_scheduler = (not app.debug) or (
             os.environ.get("WERKZEUG_RUN_MAIN") == "true"
         )

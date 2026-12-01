@@ -13,6 +13,7 @@
             </h5>
 
             <form method="POST" action="{{ url_for('auth.profile') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="row g-3 mb-3">
                     <div class="col-md-6">
                         <label class="form-label small fw-semibold text-secondary">Full Name</label>
@@ -130,6 +131,7 @@
             </h5>
 
             <form method="POST" action="{{ url_for('auth.change_password') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% if current_user.auth_provider != 'supabase_google' %}
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Current Password</label>

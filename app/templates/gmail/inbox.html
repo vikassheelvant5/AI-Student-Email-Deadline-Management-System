@@ -27,6 +27,7 @@
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
             <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline-flex align-items-center gap-1">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="sync_mode" value="full">
                 <select name="max_items" class="form-select form-select-sm" style="width: auto;" aria-label="Import count">
                     <option value="">All Emails (Full Paginated)</option>
@@ -41,6 +42,7 @@
             </form>
 
             <form method="POST" action="{{ url_for('gmail.sync_start') }}" class="d-inline">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="sync_mode" value="incremental">
                 <button type="submit" class="btn btn-sm btn-outline-primary d-flex align-items-center gap-1" title="Fetch only new messages since last sync">
                     <i class="bi bi-lightning-charge-fill"></i> Incremental Sync
@@ -48,6 +50,7 @@
             </form>
 
             <form method="POST" action="{{ url_for('gmail.disconnect') }}" class="d-inline" onsubmit="return confirm('Disconnect your Gmail mailbox? Your login account and already imported emails remain safe.');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-danger d-flex align-items-center gap-1">
                     <i class="bi bi-box-arrow-right"></i> Disconnect
                 </button>
@@ -92,18 +95,21 @@
 
         <div class="d-flex align-items-center gap-2">
             <form method="POST" action="{{ url_for('gmail.sync_pause') }}" class="d-inline {% if not sync_job or sync_job.status not in ['running', 'pending'] %}d-none{% endif %}" id="pauseSyncForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-xs btn-sm btn-outline-warning">
                     <i class="bi bi-pause-fill"></i> Pause
                 </button>
             </form>
 
             <form method="POST" action="{{ url_for('gmail.sync_resume') }}" class="d-inline {% if not sync_job or sync_job.status not in ['paused', 'failed'] %}d-none{% endif %}" id="resumeSyncForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-xs btn-sm btn-success">
                     <i class="bi bi-play-fill"></i> Resume from Checkpoint
                 </button>
             </form>
 
             <form method="POST" action="{{ url_for('gmail.sync_cancel') }}" class="d-inline {% if not sync_job or sync_job.status not in ['running', 'pending', 'paused'] %}d-none{% endif %}" id="cancelSyncForm">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-xs btn-sm btn-outline-secondary">
                     Cancel
                 </button>
@@ -182,6 +188,7 @@
 
 <!-- Messages Selection Form -->
 <form method="POST" action="{{ url_for('gmail.import_selected') }}" id="importForm">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="card shadow-sm">
         <div class="card-header bg-body p-3 d-flex align-items-center justify-content-between border-bottom">
             <div class="d-flex align-items-center gap-2">

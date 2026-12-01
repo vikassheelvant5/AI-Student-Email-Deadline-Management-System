@@ -11,6 +11,7 @@
         <div class="d-flex align-items-center gap-1">
             {% if t.status != 'Completed' %}
             <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}" class="d-inline" title="Mark Completed">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="status" value="Completed">
                 <button type="submit" class="btn btn-sm btn-link text-success p-0" aria-label="Complete task">
                     <i class="bi bi-check-circle"></i>
@@ -25,18 +26,21 @@
                     <li><h6 class="dropdown-header">Move Status</h6></li>
                     <li>
                         <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="status" value="Pending">
                             <button type="submit" class="dropdown-item {% if t.status == 'Pending' %}active{% endif %}">Pending</button>
                         </form>
                     </li>
                     <li>
                         <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="status" value="In Progress">
                             <button type="submit" class="dropdown-item {% if t.status == 'In Progress' %}active{% endif %}">In Progress</button>
                         </form>
                     </li>
                     <li>
                         <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="status" value="Completed">
                             <button type="submit" class="dropdown-item {% if t.status == 'Completed' %}active{% endif %}">Completed</button>
                         </form>
@@ -50,6 +54,7 @@
                     </li>
                     <li>
                         <form method="POST" action="{{ url_for('tasks.delete', task_id=t.id) }}" onsubmit="return confirm('Delete this task?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="dropdown-item text-danger">Delete Task</button>
                         </form>
                     </li>
@@ -98,6 +103,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('tasks.edit', task_id=t.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold">Edit Task</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

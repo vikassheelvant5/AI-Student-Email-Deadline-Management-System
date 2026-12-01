@@ -213,6 +213,7 @@
                 <tr>
                     <td>
                         <form method="POST" action="{{ url_for('tasks.update_status', task_id=t.id) }}">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <input type="hidden" name="status" value="{% if t.status == 'Completed' %}Pending{% else %}Completed{% endif %}">
                             <button type="submit" class="btn btn-sm btn-link p-0 text-decoration-none" title="Toggle Completed">
                                 <i class="bi {% if t.status == 'Completed' %}bi-check-circle-fill text-success fs-5{% else %}bi-circle text-secondary fs-5{% endif %}"></i>
@@ -261,6 +262,7 @@
                             <i class="bi bi-pencil"></i>
                         </button>
                         <form method="POST" action="{{ url_for('tasks.delete', task_id=t.id) }}" class="d-inline" onsubmit="return confirm('Delete this task?');">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                             <button type="submit" class="btn btn-sm btn-outline-danger p-1 px-2"><i class="bi bi-trash"></i></button>
                         </form>
                     </td>
@@ -270,6 +272,7 @@
                     <div class="modal-dialog">
                         <div class="modal-content">
                             <form method="POST" action="{{ url_for('tasks.edit', task_id=t.id) }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <div class="modal-header">
                                     <h6 class="modal-title fw-bold">Edit Task</h6>
                                     <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
@@ -360,6 +363,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('tasks.create') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold">Create New Task</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

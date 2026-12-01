@@ -57,6 +57,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('calendar.add_event') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold">Add Calendar Event / Deadline</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -151,6 +152,7 @@
             </div>
             <div class="modal-footer">
                 <form id="deleteEventForm" method="POST" action="" class="me-auto" onsubmit="return confirm('Remove this event from calendar?');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-outline-danger">Delete Event</button>
                 </form>
                 <a id="detailOpenEmailBtn" href="#" class="btn btn-sm btn-outline-primary d-none">

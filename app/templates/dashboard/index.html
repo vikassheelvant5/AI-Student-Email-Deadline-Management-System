@@ -94,20 +94,25 @@
                     <i class="bi bi-inbox-fill"></i> Browse Gmail
                 </a>
                 <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="sync_mode" value="full">
                     <button type="submit" class="btn btn-outline-primary btn-sm d-flex align-items-center gap-1" title="Import all existing emails across all folders & pages">
                         <i class="bi bi-cloud-download-fill"></i> Full Sync
                     </button>
                 </form>
                 <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <input type="hidden" name="sync_mode" value="incremental">
                     <button type="submit" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
                         <i class="bi bi-lightning-charge-fill"></i> Incremental
                     </button>
                 </form>
-                <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1" onclick="return confirm('Disconnect your Gmail mailbox? Your login session and imported emails remain safe.');">
-                    <i class="bi bi-link-45deg"></i> Disconnect
-                </a>
+                <form action="{{ url_for('gmail.disconnect') }}" method="POST" class="d-inline" onsubmit="return confirm('Disconnect your Gmail mailbox? Your login session and imported emails remain safe.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-outline-danger btn-sm d-flex align-items-center gap-1">
+                        <i class="bi bi-link-45deg"></i> Disconnect
+                    </button>
+                </form>
                 {% else %}
                 <a href="{{ url_for('gmail.connect') }}" class="btn btn-danger btn-sm d-flex align-items-center gap-2 shadow-sm px-3 py-2 fw-semibold">
                     <i class="bi bi-google"></i> Connect Gmail Account
@@ -134,10 +139,12 @@
             <div class="d-flex gap-2">
                 {% if active_sync_job.status in ['running', 'pending'] %}
                 <form action="{{ url_for('gmail.sync_pause') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-outline-warning">Pause</button>
                 </form>
                 {% elif active_sync_job.status in ['paused', 'failed'] %}
                 <form action="{{ url_for('gmail.sync_resume') }}" method="POST" class="d-inline">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="btn btn-sm btn-success">Resume Import</button>
                 </form>
                 {% endif %}

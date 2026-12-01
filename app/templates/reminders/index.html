@@ -21,10 +21,12 @@
                     <a href="{{ url_for('reminders.index', show_dismissed='1') }}"
                         class="btn btn-sm {% if show_dismissed %}btn-warning text-dark{% else %}btn-outline-secondary{% endif %}">Dismissed</a>
                     <form method="POST" action="{{ url_for('reminders.mark_all_read') }}" class="d-inline">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-primary">Mark All Read</button>
                     </form>
                     <form method="POST" action="{{ url_for('reminders.dismiss_all') }}" class="d-inline"
                         onsubmit="return confirm('Dismiss all active notifications?');">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <button type="submit" class="btn btn-sm btn-outline-secondary">Dismiss All</button>
                     </form>
                 </div>
@@ -122,6 +124,7 @@
                 <i class="bi bi-sliders text-primary"></i> Reminder Preferences
             </h6>
             <form method="POST" action="{{ url_for('reminders.update_settings') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Configurable Alert Timings</label>
                     {% set days = settings.get_reminder_days_list() %}

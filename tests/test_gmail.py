@@ -354,7 +354,7 @@ class GmailIntegrationTestCase(unittest.TestCase):
         db.session.add(conn)
         db.session.commit()
 
-        res = self.client.get("/gmail/disconnect", follow_redirects=True)
+        res = self.client.post("/gmail/disconnect", follow_redirects=True)
         self.assertEqual(res.status_code, 200)
         self.assertIsNone(GmailConnection.query.filter_by(user_id=self.user.id).first())
 

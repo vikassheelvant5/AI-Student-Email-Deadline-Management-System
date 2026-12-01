@@ -46,6 +46,7 @@
                 <!-- Mode 1: Paste Text -->
                 <div class="tab-pane fade show active" id="paste-pane" role="tabpanel">
                     <form method="POST" action="{{ url_for('emails.upload') }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="upload_mode" value="paste">
                         
                         <div class="mb-3">
@@ -75,6 +76,7 @@
                 <!-- Mode 2: File Upload (.txt, .eml) -->
                 <div class="tab-pane fade" id="files-pane" role="tabpanel">
                     <form method="POST" action="{{ url_for('emails.upload') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="upload_mode" value="file">
                         
                         <div class="border border-2 border-dashed rounded-3 p-5 text-center mb-4 bg-body-tertiary">
@@ -95,6 +97,7 @@
                 <!-- Mode 3: CSV Bulk Upload -->
                 <div class="tab-pane fade" id="csv-pane" role="tabpanel">
                     <form method="POST" action="{{ url_for('emails.upload') }}" enctype="multipart/form-data">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                         <input type="hidden" name="upload_mode" value="file">
                         
                         <div class="alert alert-info border-0 shadow-sm small mb-4">
@@ -145,20 +148,25 @@
                                         <i class="bi bi-inbox-fill"></i> Open Gmail Inbox
                                     </a>
                                     <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="sync_mode" value="full">
                                         <button type="submit" class="btn btn-outline-primary d-flex align-items-center gap-1">
                                             <i class="bi bi-cloud-download-fill"></i> Full Sync (All Mail)
                                         </button>
                                     </form>
                                     <form action="{{ url_for('gmail.sync_start') }}" method="POST" class="d-inline">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                         <input type="hidden" name="sync_mode" value="incremental">
                                         <button type="submit" class="btn btn-outline-secondary btn-sm d-flex align-items-center gap-1">
                                             <i class="bi bi-lightning-charge-fill"></i> Incremental Sync
                                         </button>
                                     </form>
-                                    <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-outline-danger btn-sm" onclick="return confirm('Disconnect Gmail?');">
-                                        Disconnect
-                                    </a>
+                                    <form action="{{ url_for('gmail.disconnect') }}" method="POST" class="d-inline" onsubmit="return confirm('Disconnect Gmail?');">
+                                        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                        <button type="submit" class="btn btn-outline-danger btn-sm">
+                                            Disconnect
+                                        </button>
+                                    </form>
                                     {% else %}
                                     <a href="{{ url_for('gmail.connect') }}" class="btn btn-danger d-flex align-items-center gap-2 fw-semibold px-3 py-2">
                                         <i class="bi bi-google"></i> Connect Gmail Account
@@ -179,6 +187,7 @@
                         </div>
                         <div class="card-body p-3">
                             <form method="POST" action="{{ url_for('emails.upload') }}">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                                 <input type="hidden" name="upload_mode" value="gmail">
 
                                 <div class="alert alert-light border small mb-3">

@@ -18,6 +18,7 @@
         </button>
         <form method="POST" action="{{ url_for('groups.delete_group', group_id=group.id) }}" class="d-inline"
             onsubmit="return confirm('Delete this group? Emails themselves will not be deleted.');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-outline-danger"><i class="bi bi-trash"></i></button>
         </form>
     </div>
@@ -151,6 +152,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('groups.rename_group', group_id=group.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold">Edit Group Details</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>

@@ -12,6 +12,7 @@
                 <i class="bi bi-person-gear text-primary"></i> Account Settings
             </h5>
             <form method="POST" action="{{ url_for('settings.update_account') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Display Name</label>
                     <input type="text" name="full_name" class="form-control form-control-sm"
@@ -54,6 +55,7 @@
                 <i class="bi bi-window-sidebar text-primary"></i> Application &amp; AI Preferences
             </h5>
             <form method="POST" action="{{ url_for('settings.update_application') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Workspace Surface Theme</label>
                     <select name="theme" class="form-select form-select-sm">
@@ -91,8 +93,11 @@
             </p>
             <div class="d-flex gap-2 flex-wrap">
                 <a href="{{ url_for('gmail.inbox') }}" class="btn btn-sm btn-outline-primary">Open Gmail Inbox</a>
-                <a href="{{ url_for('gmail.disconnect') }}" class="btn btn-sm btn-outline-danger"
-                    onclick="return confirm('Disconnect Gmail access? Imported emails remain safely stored.');">Disconnect Gmail</a>
+                <form action="{{ url_for('gmail.disconnect') }}" method="POST" class="d-inline"
+                    onsubmit="return confirm('Disconnect Gmail access? Imported emails remain safely stored.');">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn btn-sm btn-outline-danger">Disconnect Gmail</button>
+                </form>
             </div>
             {% else %}
             <p class="small text-secondary mb-3">No Gmail account connected yet.</p>
@@ -110,6 +115,7 @@
                 <i class="bi bi-bell-fill text-primary"></i> Notification &amp; Reminder Settings
             </h5>
             <form method="POST" action="{{ url_for('settings.update_notifications') }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="mb-3">
                     <label class="form-label small fw-semibold text-secondary">Alert Channels</label>
                     <div class="form-check form-switch mb-2">

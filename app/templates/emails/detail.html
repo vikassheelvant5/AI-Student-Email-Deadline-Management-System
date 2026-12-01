@@ -12,6 +12,7 @@
     <div class="d-flex flex-wrap gap-2">
         <!-- Important Toggle -->
         <form method="POST" action="{{ url_for('emails.toggle_important', email_id=email.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm {% if email.is_important %}btn-warning text-dark{% else %}btn-outline-warning text-body{% endif %} d-flex align-items-center gap-1" title="Toggle Important">
                 <i class="bi {% if email.is_important %}bi-star-fill{% else %}bi-star{% endif %}"></i>
                 {{ 'Important' if email.is_important else 'Mark Important' }}
@@ -20,6 +21,7 @@
 
         <!-- Read/Unread Toggle -->
         <form method="POST" action="{{ url_for('emails.toggle_read', email_id=email.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-outline-secondary d-flex align-items-center gap-1" title="Toggle Read/Unread">
                 <i class="bi {% if email.is_read %}bi-envelope{% else %}bi-envelope-open{% endif %}"></i>
                 {{ 'Mark as Unread' if email.is_read else 'Mark as Read' }}
@@ -34,6 +36,7 @@
 
         <!-- Archive Button -->
         <form method="POST" action="{{ url_for('emails.toggle_archive', email_id=email.id) }}" class="d-inline">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-outline-secondary" title="Archive">
                 <i class="bi bi-archive"></i>
             </button>
@@ -42,6 +45,7 @@
         <!-- Delete Button -->
         <form method="POST" action="{{ url_for('emails.delete', email_id=email.id) }}" class="d-inline"
             onsubmit="return confirm('Are you sure you want to permanently delete this email?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="btn btn-sm btn-outline-danger" title="Delete">
                 <i class="bi bi-trash"></i>
             </button>
@@ -132,6 +136,7 @@
             <p class="text-secondary small mb-2" style="font-size: 0.8rem;">Correct any AI field without changing your original email.</p>
 
             <form method="POST" action="{{ url_for('emails.update_category', email_id=email.id) }}" class="mb-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="input-group input-group-sm">
                     <select name="category" class="form-select">
                         {% for cat in categories %}
@@ -143,6 +148,7 @@
             </form>
 
             <form method="POST" action="{{ url_for('emails.update_priority', email_id=email.id) }}" class="mb-2">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="input-group input-group-sm">
                     <select name="priority" class="form-select">
                         <option value="High" {% if email.priority=='High' %}selected{% endif %}>High</option>
@@ -157,6 +163,7 @@
             </form>
 
             <form method="POST" action="{{ url_for('emails.reanalyze', email_id=email.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <button type="submit" class="btn btn-sm btn-outline-secondary w-100" title="Analyze if pending (skips already verified results)">
                     <i class="bi bi-cpu me-1"></i> Verify / Analyze Missing Insights
                 </button>
@@ -424,6 +431,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('emails.create_task_from_email', email_id=email.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold">Create Task from Email</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
@@ -542,6 +550,7 @@
     <div class="modal-dialog modal-lg">
         <div class="modal-content">
             <form method="POST" action="{{ url_for('emails.update_ai_results', email_id=email.id) }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <div class="modal-header">
                     <h6 class="modal-title fw-bold"><i class="bi bi-pencil-square text-primary me-1"></i> Edit AI Analysis Results</h6>
                     <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
