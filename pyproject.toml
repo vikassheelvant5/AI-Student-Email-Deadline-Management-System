@@ -54,3 +54,9 @@ missing-attribute = "ignore"
 
 [tool.vercel]
 entrypoint = "run:app"
+
+[tool.setuptools]
+py-modules = ["worker", "run"]
+
+[tool.setuptools.packages.find]
+include = ["app*"]
