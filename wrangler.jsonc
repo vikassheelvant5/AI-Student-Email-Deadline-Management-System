@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "student-ai-email-system",
+  "name": "ai-student-email-deadline-management-system",
   "main": "worker.py",
   "compatibility_date": "2026-12-02",
   "compatibility_flags": [
