@@ -6,17 +6,6 @@
   "compatibility_flags": [
     "python_workers"
   ],
-  "find_additional_modules": true,
-  "rules": [
-    {
-      "type": "Data",
-      "globs": [
-        "app/templates/**/*.html",
-        "app/static/**/*"
-      ],
-      "fallthrough": true
-    }
-  ],
   "vars": {
     "FLASK_ENV": "production",
     "CLOUDFLARE_WORKERS": "1",
