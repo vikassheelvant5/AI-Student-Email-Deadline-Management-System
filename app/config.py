@@ -1,5 +1,10 @@
+import importlib.util
 import os
+import platform
+import ssl
+import sys
 from datetime import timedelta
+from urllib.parse import parse_qs, urlencode, urlparse, urlunparse
 
 from cryptography.fernet import Fernet
 from dotenv import load_dotenv
@@ -25,14 +30,53 @@ _INSECURE_SECRET_DEFAULTS = {
 }
 
 
+def is_cloudflare_worker() -> bool:
+    """Return True when running inside Cloudflare Python Workers (Pyodide/Wasm) or explicit CF mode."""
+    return (
+        "pyodide" in sys.modules
+        or platform.machine().lower() == "wasm32"
+        or os.environ.get("CLOUDFLARE_WORKERS", "").strip().lower() in ("1", "true", "yes")
+    )
+
+
 def normalize_database_url(raw_url: str | None) -> str | None:
-    """Normalize Render/legacy postgres:// URLs to SQLAlchemy's postgresql:// scheme."""
+    """Normalize postgres:// URLs and select pure-Python pg8000 on Cloudflare Workers."""
     if not raw_url:
         return None
     cleaned = raw_url.strip()
     if cleaned.startswith("postgres://"):
-        return "postgresql://" + cleaned[len("postgres://") :]
+        cleaned = "postgresql://" + cleaned[len("postgres://") :]
+
+    if (
+        is_cloudflare_worker()
+        and cleaned.startswith("postgresql://")
+        and importlib.util.find_spec("psycopg2") is None
+        and importlib.util.find_spec("pg8000") is not None
+    ):
+        cleaned = "postgresql+pg8000://" + cleaned[len("postgresql://") :]
     return cleaned
+
+
+def build_engine_options(db_url: str) -> tuple[str, dict]:
+    """Return (normalized_url, sqlalchemy_engine_options) safe across SQLite, psycopg2, and pg8000."""
+    if not db_url:
+        return db_url, {"pool_pre_ping": True}
+
+    if db_url.startswith("sqlite:"):
+        return db_url, {"pool_pre_ping": True}
+
+    engine_opts: dict = {"pool_pre_ping": True, "pool_recycle": 300}
+    if db_url.startswith("postgresql+pg8000://"):
+        parsed = urlparse(db_url)
+        query = parse_qs(parsed.query, keep_blank_values=True)
+        ssl_modes = query.pop("sslmode", [])
+        if ssl_modes:
+            mode = (ssl_modes[-1] or "").strip().lower()
+            if mode and mode != "disable":
+                engine_opts["connect_args"] = {"ssl_context": ssl.create_default_context()}
+            new_query = urlencode(query, doseq=True)
+            db_url = urlunparse(parsed._replace(query=new_query))
+    return db_url, engine_opts
 
 
 def validate_production_config(cfg) -> None:
@@ -68,17 +112,11 @@ class Config:
 
     # Database: Support PostgreSQL/MySQL via DATABASE_URL, with local SQLite fallback
     _default_sqlite_uri = f"sqlite:///{os.path.join(BASE_DIR, 'student_email_system.db')}"
-    SQLALCHEMY_DATABASE_URI = (
-        normalize_database_url(os.environ.get("DATABASE_URL")) or _default_sqlite_uri
-    )
-    SQLALCHEMY_TRACK_MODIFICATIONS = False
-    SQLALCHEMY_ENGINE_OPTIONS = (
-        {"pool_pre_ping": True}
-        if SQLALCHEMY_DATABASE_URI.startswith("sqlite:")
-        else {"pool_pre_ping": True, "pool_recycle": 300}
-    )
+    _raw_db_uri = normalize_database_url(os.environ.get("DATABASE_URL")) or _default_sqlite_uri
+    SQLALCHEMY_DATABASE_URI, SQLALCHEMY_ENGINE_OPTIONS = build_engine_options(_raw_db_uri)
 
     # Upload configuration (aligned strictly to supported email text formats)
+    SQLALCHEMY_TRACK_MODIFICATIONS = False
     UPLOAD_FOLDER = os.path.join(BASE_DIR, "uploads")
     MAX_CONTENT_LENGTH = 16 * 1024 * 1024  # 16 MB max upload
     ALLOWED_EXTENSIONS = {"txt", "eml", "csv"}

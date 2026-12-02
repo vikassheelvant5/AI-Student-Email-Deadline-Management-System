@@ -14,6 +14,7 @@ from flask_login import current_user, login_required
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload, load_only
 
+from app.config import is_cloudflare_worker
 from app.models import BackgroundJob, Email, EmailGroup, EmailGroupMember, db
 from app.services.ai_nlp_service import ai_engine
 from app.services.background_jobs import BackgroundJobService
@@ -128,7 +129,11 @@ def auto_group():
         flash("You need at least 2 emails to discover related groups.", "info")
         return redirect(url_for("groups.index"))
 
-    if email_total > 15 and ":memory:" not in str(db.engine.url):
+    if (
+        email_total > 15
+        and not is_cloudflare_worker()
+        and ":memory:" not in str(db.engine.url)
+    ):
         job = BackgroundJobService.start_auto_group_job(
             app=current_app._get_current_object(),
             user_id=uid,

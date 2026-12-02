@@ -15,6 +15,7 @@ from flask_login import current_user, login_required
 from sqlalchemy.orm import defer, joinedload
 from werkzeug.utils import secure_filename
 
+from app.config import is_cloudflare_worker
 from app.models import (
     EMAIL_CATEGORIES,
     BackgroundJob,
@@ -212,9 +213,10 @@ def list_emails_more():
 
 
 def _should_run_bg_async() -> bool:
-    """Return False under TESTING or in-memory SQLite so background threads cannot race teardown."""
+    """Return False under TESTING, Cloudflare Workers, or in-memory SQLite."""
     return not (
         bool(current_app.config.get("TESTING"))
+        or is_cloudflare_worker()
         or db.engine.url.database == ":memory:"
         or ":memory:" in str(current_app.config.get("SQLALCHEMY_DATABASE_URI", ""))
     )

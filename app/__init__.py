@@ -10,7 +10,13 @@ from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 from werkzeug.middleware.proxy_fix import ProxyFix
 
-from app.config import config_by_name, normalize_database_url, validate_production_config
+from app.config import (
+    build_engine_options,
+    config_by_name,
+    is_cloudflare_worker,
+    normalize_database_url,
+    validate_production_config,
+)
 from app.models import (
     BackgroundJob,
     GmailConnection,
@@ -389,7 +395,7 @@ def create_app(config_name=None):
     app.config.from_object(config_by_name.get(config_name, config_by_name["default"]))
 
     if config_name == "production" and not app.config.get("TESTING"):
-        # Ensure live production environment variables always govern config values
+        # Ensure live production environment variables (including Worker env bindings) govern config values
         for key in (
             "SECRET_KEY",
             "TOKEN_ENCRYPTION_KEY",
@@ -398,22 +404,47 @@ def create_app(config_name=None):
         ):
             app.config[key] = (os.environ.get(key) or "").strip()
 
+        for opt_key in (
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
+            "SUPABASE_URL",
+            "SUPABASE_ANON_KEY",
+            "SUPABASE_JWT_SECRET",
+            "MAIL_SERVER",
+            "MAIL_USERNAME",
+            "MAIL_PASSWORD",
+            "MAIL_DEFAULT_SENDER",
+        ):
+            env_val = os.environ.get(opt_key)
+            if env_val is not None:
+                app.config[opt_key] = env_val.strip()
+
+        if "MAIL_PORT" in os.environ:
+            try:
+                app.config["MAIL_PORT"] = int(os.environ["MAIL_PORT"])
+            except ValueError:
+                pass
+        if "MAIL_USE_TLS" in os.environ:
+            app.config["MAIL_USE_TLS"] = os.environ["MAIL_USE_TLS"].lower() in ("true", "on", "1")
+        if "USE_TRANSFORMERS" in os.environ:
+            app.config["USE_TRANSFORMERS"] = os.environ["USE_TRANSFORMERS"].lower() in ("true", "on", "1")
+
         db_url = normalize_database_url(os.environ.get("DATABASE_URL"))
         if db_url:
-            app.config["SQLALCHEMY_DATABASE_URI"] = db_url
-            app.config["SQLALCHEMY_ENGINE_OPTIONS"] = (
-                {"pool_pre_ping": True}
-                if db_url.startswith("sqlite:")
-                else {"pool_pre_ping": True, "pool_recycle": 300}
-            )
+            final_url, engine_opts = build_engine_options(db_url)
+            app.config["SQLALCHEMY_DATABASE_URI"] = final_url
+            app.config["SQLALCHEMY_ENGINE_OPTIONS"] = engine_opts
 
         validate_production_config(app.config)
 
-    # Trust Render / reverse-proxy headers so external URLs and HTTPS cookies work
+    # Trust reverse-proxy headers (Render / Cloudflare) so external URLs and HTTPS cookies work
     app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1, x_prefix=1)
 
-    # Ensure upload folder exists
-    os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    # Ensure upload folder exists (guarded for read-only serverless environments)
+    try:
+        os.makedirs(app.config["UPLOAD_FOLDER"], exist_ok=True)
+    except OSError:
+        pass
 
     # Initialize extensions
     db.init_app(app)
@@ -584,11 +615,10 @@ def create_app(config_name=None):
         except Exception:
             return jsonify({"status": "degraded", "database": "unavailable"}), 503
 
-    # Initialize background scheduler (skip duplicate parent reloader process)
-    scheduler_enabled = os.environ.get("SCHEDULER_ENABLED", "true").lower() in (
-        "true",
-        "1",
-        "yes",
+    # Initialize background scheduler (disabled automatically in single-threaded Wasm Workers)
+    scheduler_enabled = (
+        not is_cloudflare_worker()
+        and os.environ.get("SCHEDULER_ENABLED", "true").lower() in ("true", "1", "yes")
     )
     if not app.config.get("TESTING") and scheduler_enabled:
         should_start_scheduler = (not app.debug) or (

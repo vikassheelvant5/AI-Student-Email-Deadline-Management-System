@@ -21,3 +21,8 @@ student_email_system.db
 *.sqlite
 *.sqlite3
 *.log
+.wrangler/
+.dev.vars
+.dev.vars.*
+.venv/
+bundled/

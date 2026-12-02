@@ -3,7 +3,10 @@ import smtplib
 from datetime import datetime
 from email.mime.text import MIMEText
 
-from apscheduler.schedulers.background import BackgroundScheduler
+try:
+    from apscheduler.schedulers.background import BackgroundScheduler
+except ImportError:  # Serverless / Wasm runtimes (e.g. Cloudflare Workers Cron Triggers)
+    BackgroundScheduler = None
 
 logger = logging.getLogger(__name__)
 
@@ -86,10 +89,13 @@ class ReminderScheduler:
 
     def __init__(self, app=None):
         self.app = app
-        self.scheduler = BackgroundScheduler()
+        self.scheduler = BackgroundScheduler() if BackgroundScheduler is not None else None
 
     def init_app(self, app):
         self.app = app
+        if self.scheduler is None:
+            logger.info("APScheduler unavailable; relying on external Cron trigger.")
+            return
         self.scheduler.add_job(
             func=self.check_deadlines,
             trigger="interval",

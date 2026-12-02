@@ -13,6 +13,7 @@ from flask import (
 )
 from flask_login import current_user, login_required
 
+from app.config import is_cloudflare_worker
 from app.models import GmailConnection, db
 from app.services.gmail_service import GmailAuthExpiredError, GmailService
 
@@ -22,9 +23,10 @@ gmail_bp = Blueprint("gmail", __name__)
 
 
 def _should_run_gmail_bg_async() -> bool:
-    """Return False under TESTING or in-memory SQLite so background threads never race teardown."""
+    """Return False under TESTING, Cloudflare Workers, or in-memory SQLite."""
     return not (
         bool(current_app.config.get("TESTING"))
+        or is_cloudflare_worker()
         or db.engine.url.database == ":memory:"
         or ":memory:" in str(current_app.config.get("SQLALCHEMY_DATABASE_URI", ""))
     )
