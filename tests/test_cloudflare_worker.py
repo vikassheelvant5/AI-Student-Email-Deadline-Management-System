@@ -2,6 +2,7 @@ import importlib
 import json
 import os
 import sys
+import tempfile
 import tomllib
 import types
 import unittest
@@ -135,6 +136,30 @@ class CloudflareWorkerConfigTestCase(unittest.TestCase):
         finally:
             os.environ.clear()
             os.environ.update(old_env)
+
+    def test_prune_worker_bundle_keeps_gmail_discovery_and_removes_unused(self):
+        from scripts.prune_worker_bundle import prune_python_modules
+
+        with tempfile.TemporaryDirectory() as td:
+            docs_dir = os.path.join(td, "googleapiclient", "discovery_cache", "documents")
+            os.makedirs(docs_dir)
+            for name in ("gmail.v1.json", "compute.v1.json", "youtube.v3.json"):
+                with open(os.path.join(docs_dir, name), "w", encoding="utf-8") as f:
+                    f.write("x" * 1024)
+            mysql_dir = os.path.join(td, "sqlalchemy", "dialects", "mysql")
+            os.makedirs(mysql_dir)
+            with open(os.path.join(mysql_dir, "base.py"), "w", encoding="utf-8") as f:
+                f.write("y" * 512)
+            with open(os.path.join(td, "stub.pyi"), "w", encoding="utf-8") as f:
+                f.write("z" * 256)
+
+            removed, remaining = prune_python_modules(td)
+            self.assertGreater(removed, 2000)
+            self.assertTrue(os.path.exists(os.path.join(docs_dir, "gmail.v1.json")))
+            self.assertFalse(os.path.exists(os.path.join(docs_dir, "compute.v1.json")))
+            self.assertFalse(os.path.exists(mysql_dir))
+            self.assertFalse(os.path.exists(os.path.join(td, "stub.pyi")))
+            self.assertEqual(remaining, 1024)
 
 
 if __name__ == "__main__":

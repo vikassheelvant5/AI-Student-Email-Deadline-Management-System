@@ -25,4 +25,6 @@ student_email_system.db
 .dev.vars
 .dev.vars.*
 .venv/
+.venv-workers/
+python_modules/
 bundled/
