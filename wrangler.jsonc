@@ -6,6 +6,9 @@
   "compatibility_flags": [
     "python_workers"
   ],
+  "build": {
+    "command": "python scripts/prune_worker_bundle.py"
+  },
   "vars": {
     "FLASK_ENV": "production",
     "CLOUDFLARE_WORKERS": "1",
